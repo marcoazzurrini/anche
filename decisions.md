@@ -77,3 +77,57 @@
 - Why: A wrong model grade would mis-schedule the card, so the verdict lists its reasons, names the model, and offers the four grades on keys 1 to 4. If grading is slow or fails, the answer appears and the user grades the card.
 - Rejected: A final model grade with no override.
 - Rests on: Intent principle "respect user autonomy"; the "Undisclosed AI decisions" pattern in the anti-pattern catalog.
+
+## 2026-12-20 · Offline use is not a priority; without a connection, review falls back to self-grading
+- Decided by: the designer
+- Why: The app is used mostly with a connection. Model grading and the agent need the network, so offline review shows the card answer and the four grade keys, as in Anki.
+- Rejected: Local-first as a driving architecture characteristic.
+- Rests on: Screen "Review · Offline · self-grade" on the Desktop pages in penna.
+
+## 2026-12-20 · Anche is a desktop app with an agent panel on the right
+- Decided by: the designer
+- Why: The agent is a core part of the product. It reads and edits decks and cards, knows the current card, and gives lessons. It runs on the user's Claude subscription, which needs a local desktop process.
+- Rejected: Web app first.
+- Rests on: Pages "Desktop · Light" and "Desktop · Dark" in penna; window sized for a 2560 × 1440 display with 10 px AeroSpace gaps.
+
+## 2026-12-20 · The agent proposes changes and the user applies them; it does not reveal an answer before the user checks it
+- Decided by: Claude, default
+- Why: Edits to decks change the user's study data, so each change set shows what will change and waits for Apply. During a question the agent can see the card, so it withholds the answer to keep recall honest.
+- Rejected: Agent edits applied without confirmation.
+- Rests on: Intent principle "respect user autonomy"; agent panel threads on the Desktop pages.
+
+## 2026-12-20 · Only the agent panel follows affectUI and the Claude desktop app; it is 680 px wide
+- Decided by: the designer
+- Why: The designer asked for a wider, better agent panel and nothing else. A grey window frame with inset panels was tried without being asked for, and the designer rejected it.
+- Rejected: The inset-panel window frame. The window is one flat surface with the agent panel docked on the right behind a hairline.
+- Rests on: affectui.com CSS and screenshots, and a screenshot of the Claude desktop app, read on 2026-12-20; pages "Desktop · Light" and "Desktop · Dark" in penna.
+
+## 2026-12-20 · The app is a modular monolith in a Bun monorepo, built on Electrobun
+- Decided by: the designer
+- Why: The designer wants Bun everywhere. Electrobun runs the main process on Bun, so one runtime covers the app, the scripts and the tests, and Bun's built-in SQLite needs no native build. A trial on 2026-12-20 confirmed that Drizzle on `bun:sqlite`, the Claude Agent SDK with the local Claude Code login, and Chromium remote debugging all work inside an Electrobun app.
+- Rejected: Electron, which runs on Node and cannot use Bun at run time. Turborepo, because Bun workspaces are enough. TanStack Start, because it is built around a server and a desktop app has none.
+- Rests on: Electrobun 2.0.8 documentation and the trial app; "Fundamentals of Software Architecture" and "Software Architecture: The Hard Parts" for the modular monolith.
+
+## 2026-12-20 · The app bundles Chromium instead of using the system webview
+- Decided by: Claude, default
+- Why: Playwright and Bombadil drive Chromium only. Bundling it means the tests run on the same rendering engine that users get. The cost is a larger download.
+- Rejected: The macOS system webview, which is smaller but cannot be driven by the test tools.
+- Rests on: Electrobun "Bundling CEF" documentation; Bombadil manual, `browser test-external`.
+
+## 2026-12-20 · The agent uses the Claude Agent SDK and the user's own Claude Code login
+- Decided by: the designer
+- Why: The designer wants the agent to use their Claude subscription, as T3 Code does. T3 Code drives the locally installed, signed-in Claude Code through the Agent SDK and has no login of its own.
+- Rejected: An API key entered in the app.
+- Rests on: `pingdotgg/t3code` README and `ClaudeProvider.ts`, read on 2026-12-20; the trial, which reported subscription type "Claude Max".
+
+## 2026-12-20 · CI runs the fast checks; the full suite runs locally and is required to merge
+- Decided by: the designer
+- Why: End-to-end tests in CI slow every pull request. `bun run verify` runs the full suite on the developer's machine and posts the `verify/local` status on the commit. `main` requires that status and the CI check.
+- Rejected: End-to-end tests in CI. A pre-push hook that runs the full suite, because it slows every push.
+- Rests on: `scripts/verify.ts`, `.github/workflows/ci.yml`, `lefthook.yml`.
+
+## 2026-12-20 · Tests lean on integration and property-based tests
+- Decided by: the designer
+- Why: The designer prefers tests that drive real behaviour through public interfaces. Property-based tests cover the scheduler and undo with fast-check, and the user interface with Bombadil.
+- Rejected: Unit tests that mock internal modules.
+- Rests on: pstack principle "Test behavior, not implementation"; Bombadil manual 0.9.
