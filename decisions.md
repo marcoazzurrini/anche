@@ -155,3 +155,45 @@
 - Why: Without fuzz, one review always gives the same next date, which keeps tests exact. A daily limit for new cards belongs with the scheduling settings and is not built yet.
 - Rejected: Enabling fuzz now.
 - Rests on: `packages/core/src/scheduling.ts`; ts-fsrs 6.0.1, `DefaultScheduler({ enableFuzz: false })`, FSRS-7.
+
+## 2026-12-20 · The window shows only what the collection can compute; the rest of the Decks design waits
+- Decided by: Claude, default
+- Why: A figure the app cannot compute would be invented. There is no review log, so "Studied 46 cards in 39 minutes today", "About 22 minutes" and "True retention" are left out. Sync and the agent do not exist, so the "Synced" status and the agent panel's account, model and suggestions are left out, and the panel's controls are disabled. Decks have no description or icon, so the deck page shows the name and one generic icon. Import, shared decks, study ahead and deck options are disabled buttons until they are built.
+- Rejected: Placeholder numbers or a fixed "Synced" label, which read as real. Hiding the unbuilt buttons, which would move the layout away from the design.
+- Rests on: Pages "Desktop · Light" and "Desktop · Dark", row "01 Decks", in penna; `packages/core/src/anche.ts`.
+
+## 2026-12-20 · The deck list is flat; nested decks are not built
+- Decided by: Claude, default
+- Why: The design draws decks inside decks, but core has no deck hierarchy and no designed screen creates or moves a sub-deck. Building it means a schema change, summed counts, and study and delete rules for a tree, with no control to reach them.
+- Rejected: Faking a hierarchy from names with a separator, as Anki does with "::", which the design does not show.
+- Rests on: "Decks · Cards due" in penna; `packages/db/src/schema.ts`.
+
+## 2026-12-20 · Deck names are asked in a dialog; deleting a deck needs no confirmation
+- Decided by: Claude, default
+- Why: The design shows the Create deck buttons but not what follows, and shows no rename or delete control. A dialog with one field follows the designed dialog and input. Rename and delete sit in the deck page's "…" menu, which the design draws without content. Delete acts at once and answers with a toast that offers Undo, as the Components page asks for every destructive action; ⌘Z undoes the last change anywhere in the app.
+- Rejected: A confirmation dialog for delete, which the Patterns page lists as a thing not to do when Undo exists. Renaming in place on the heading, which has no designed state.
+- Rests on: Components page, "Overlays and feedback"; Patterns page, "Forms and feedback"; `apps/desktop/src/mainview/decks/DeckNameDialog.tsx`.
+
+## 2026-12-20 · The agent panel starts closed
+- Decided by: Claude, default
+- Why: The panel is 680 px wide and the window opens at 1280 px, so an open panel that cannot do anything yet would take half of the window. It is at most half of the window's width.
+- Rejected: Open at first, as every designed screen shows it. Revisit when the agent works.
+- Rests on: `apps/desktop/src/mainview/shell/AppShell.tsx`; `apps/desktop/src/bun/index.ts`, window frame.
+
+## 2026-12-20 · The forecast leaves out new cards, and a mature card has an interval of 21 days or more
+- Decided by: Claude, default
+- Why: Nothing limits new cards per day yet, so no day can be given to them. The forecast counts reviewed cards on the study day they fall due, with overdue cards on today. 21 days is Anki's line between young and mature and is the figure the design prints.
+- Rejected: Spreading new cards at an assumed 20 a day, which the design mentions but no setting provides.
+- Rests on: `packages/core/src/anche.ts`, `forecast` and `deckOverview`; "Decks · Deck detail" in penna.
+
+## 2026-12-20 · Fonts are bundled from Fontsource and renamed at build time
+- Decided by: Claude, default
+- Why: The app must work offline. Fontsource ships each variable font split by script, so only the needed files load. It names the families "Inter Variable" and so on, while the generated tokens name "Inter", so a Vite plugin renames the font faces.
+- Rejected: Loading from Google Fonts, which needs a connection. Hand-written font-face rules, which would repeat the Unicode ranges of every script.
+- Rests on: `apps/desktop/vite.config.ts`; `@fontsource-variable/inter` 5.3, `manrope` 5.3, `jetbrains-mono` 5.3.
+
+## 2026-12-20 · End-to-end tests seed the collection through a file of plain data that the app applies with core commands
+- Decided by: Claude, default
+- Why: Screens with due, learned and forgotten cards need weeks of history. The test names a JSON file in `ANCHE_SEED_FILE`; the main process applies it at startup through `Anche.execute` with a clock set in the past, so seeded data is what real use would store. Screenshots are taken at the size of the designed window so they can be compared with penna.
+- Rejected: Writing rows to the database from the test, which bypasses core. Driving weeks of reviews through the window, which is slow and needs the Review screen.
+- Rests on: `apps/desktop/src/bun/seed.ts`; `apps/desktop/e2e/app.ts`, `launchApp`.

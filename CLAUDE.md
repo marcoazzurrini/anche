@@ -23,7 +23,7 @@ The design lives in penna (`.penna/`). Build from the pages "Desktop · Light" a
 
 - Test behaviour through public interfaces: `openAnche` with `IN_MEMORY` for core, the real app for end-to-end. Do not mock internal modules. Fake only what cannot run locally (OpenRouter, Claude).
 - Use fast-check property tests for rules that must hold for any input. Extend `packages/core/src/anche.property.test.ts` when adding a command.
-- End-to-end tests live in `apps/desktop/e2e` and launch the real app with `launchApp()`. They save screenshots to `.verify/`.
+- End-to-end tests live in `apps/desktop/e2e` and launch the real app with `launchApp()`. Pass `launchApp({ seed })` for a collection with history; never write to the database from a test. They save screenshots to `.verify/` with `saveEvidence`, at the size of the designed window.
 - After writing tests, break the code on purpose once or twice and confirm a test fails.
 
 ## Before a change is done

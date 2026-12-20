@@ -8,7 +8,7 @@ A spaced-repetition flashcard app for the desktop, with typed or dictated answer
 apps/desktop    Electrobun app: Bun main process and React renderer
 packages/core   The collection: commands, queries and undo. The only way to change data
 packages/db     Database tables and migrations. Used only by core
-packages/ui     Design tokens, generated from the penna design file
+packages/ui     Design tokens, generated from the penna design file, and the components built on them
 scripts/        Token generator and the local verify script
 .penna/         Design file (open with penna)
 ```
