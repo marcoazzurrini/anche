@@ -1,0 +1,211 @@
+import { useState } from "react";
+import { collection } from "../collection.ts";
+import type { Reply } from "../../shared/rpc.ts";
+import { useDestination } from "../Library.tsx";
+import { useExecute } from "../queries.ts";
+import { Button, IconButton, text } from "@anche/ui";
+import { tokens } from "@anche/ui/tokens.stylex";
+import * as stylex from "@stylexjs/stylex";
+import { ArrowUp, AtSign, PanelRightClose, SquarePen } from "lucide-react";
+import { DRAG_REGION, NO_DRAG, withClass } from "./windowDrag.ts";
+
+const styles = stylex.create({
+	panel: {
+		display: "flex",
+		flexDirection: "column",
+		flexShrink: 0,
+		boxSizing: "border-box",
+		width: 680,
+		maxWidth: "50%",
+		backgroundColor: tokens.bgSurface,
+		borderLeftWidth: 1,
+		borderLeftStyle: "solid",
+		borderLeftColor: tokens.lineStrong,
+	},
+	header: { display: "flex", alignItems: "center", flexShrink: 0, gap: 2, height: 52, padding: "0 10px 0 12px" },
+	title: { margin: 0, padding: "0 10px", color: tokens.text1, letterSpacing: "-0.01em" },
+	spacer: { flexGrow: 1 },
+	actions: { display: "flex", alignItems: "center", gap: 2 },
+	thread: {
+		flexGrow: 1,
+		minHeight: 0,
+		overflow: "auto",
+		padding: "16px 24px",
+		lineHeight: 1.6,
+		whiteSpace: "pre-wrap",
+		overflowWrap: "anywhere",
+		userSelect: "text",
+	},
+	footer: { flexShrink: 0, padding: "0 16px 14px" },
+	composer: {
+		display: "flex",
+		flexDirection: "column",
+		margin: 0,
+		padding: 0,
+		borderStyle: "none",
+		borderRadius: 20,
+		backgroundColor: tokens.bgSurface,
+		boxShadow: `inset 0 0 0 1px ${tokens.lineStrong}, ${tokens.shadowCard}`,
+	},
+	context: { display: "flex", alignItems: "center", gap: 6, padding: "12px 12px 0" },
+	chip: {
+		display: "flex",
+		alignItems: "center",
+		gap: 5,
+		height: 26,
+		padding: "0 10px 0 8px",
+		borderRadius: tokens.rFull,
+		backgroundColor: tokens.bgMuted,
+		color: tokens.textDisabled,
+	},
+	input: {
+		height: 58,
+		padding: "12px 16px 22px",
+		boxSizing: "border-box",
+		borderStyle: "none",
+		backgroundColor: "transparent",
+		resize: "none",
+		outline: "none",
+		fontFamily: tokens.fontSans,
+		fontSize: 15,
+		lineHeight: "24px",
+		letterSpacing: "-0.01em",
+		color: tokens.text1,
+		"::placeholder": { color: tokens.textDisabled },
+	},
+	tools: { display: "flex", alignItems: "center", gap: 2, padding: "0 10px 10px 8px" },
+	send: {
+		display: "flex",
+		alignItems: "center",
+		justifyContent: "center",
+		width: 32,
+		height: 32,
+		padding: 0,
+		borderStyle: "none",
+		borderRadius: tokens.rFull,
+		backgroundColor: tokens.bgMuted,
+		color: tokens.textDisabled,
+	},
+});
+
+export function AgentPanel({ onClose }: { onClose: () => void }) {
+	const { deck, select } = useDestination();
+	const [draft, set] = useState("");
+	const [busy, wait] = useState(false);
+	const [history, update] = useState<string[]>([]);
+	const [cards, propose] = useState<Reply["cards"]>([]);
+	const execute = useExecute();
+	async function send() {
+		if (!draft.trim() || busy) return;
+		const conversation = [...history, "You · " + draft];
+		update(conversation);
+		set("");
+		wait(true);
+		propose([]);
+		try {
+			const reply = await collection.ask({ prompt: conversation.slice(-10).join("\n") });
+			update([...conversation, "Claude · " + reply.message]);
+			propose(reply.cards);
+		} catch {
+			update([...conversation, "Claude is unavailable. Try again."]);
+		} finally {
+			wait(false);
+		}
+	}
+	return (
+		<aside aria-label="Agent" {...stylex.props(styles.panel)}>
+			<header {...withClass(stylex.props(styles.header), DRAG_REGION)}>
+				<h2 {...stylex.props(text.labelStrong, styles.title)}>New chat</h2>
+				<span {...stylex.props(styles.spacer)} />
+				<div {...withClass(stylex.props(styles.actions), NO_DRAG)}>
+					<IconButton
+						icon={SquarePen}
+						label="New chat"
+						size="sm"
+						disabled={busy}
+						onClick={() => {
+							update([]);
+							propose([]);
+							set("");
+						}}
+					/>
+					<IconButton icon={PanelRightClose} label="Close agent panel" size="sm" onClick={onClose} />
+				</div>
+			</header>
+			<div {...stylex.props(styles.thread)} role="log">
+				{history.length === 0
+					? "Ask Claude a question or request flashcards. Only this conversation is sent. Review suggestions before adding them."
+					: history.join("\n\n")}
+				{busy && <p>Thinking…</p>}
+				{cards.length > 0 && (
+					<>
+						<ol>
+							{cards
+								.map((c, i) => ({ ...c, id: i }))
+								.map((c) => (
+									<li key={c.id}>
+										{c.front} — {c.back}
+									</li>
+								))}
+						</ol>
+						{select}
+						<Button
+							disabled={!deck || execute.isPending}
+							onClick={() =>
+								deck &&
+								execute.mutate(
+									{ kind: "addNotes", deckId: deck.id, notes: cards.map((c) => ({ ...c, kind: "basic" })) },
+									{
+										onSuccess: (r) => {
+											if (r.kind === "applied") {
+												propose([]);
+												update([...history, r.summary + " · ⌘Z to undo"]);
+											}
+										},
+									},
+								)
+							}
+						>
+							{"Add " + cards.length + " cards"}
+						</Button>
+					</>
+				)}
+			</div>
+			<div {...stylex.props(styles.footer)}>
+				<fieldset disabled={busy} {...stylex.props(styles.composer)}>
+					<div {...stylex.props(styles.context)}>
+						<span {...stylex.props(text.captionStrong, styles.chip)}>
+							<AtSign size={12} aria-hidden="true" />
+							Ask before editing
+						</span>
+					</div>
+					<textarea
+						aria-label="Message to the agent"
+						value={draft}
+						onChange={(e) => set(e.target.value)}
+						onKeyDown={(e) => {
+							if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+								e.preventDefault();
+								void send();
+							}
+						}}
+						placeholder="Ask Claude…"
+						{...stylex.props(styles.input)}
+					/>
+					<div {...stylex.props(styles.tools)}>
+						<span {...stylex.props(styles.spacer)} />
+						<button
+							type="button"
+							aria-label="Send"
+							disabled={!draft.trim()}
+							onClick={() => void send()}
+							{...stylex.props(styles.send)}
+						>
+							<ArrowUp size={16} aria-hidden="true" />
+						</button>
+					</div>
+				</fieldset>
+			</div>
+		</aside>
+	);
+}

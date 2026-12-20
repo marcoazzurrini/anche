@@ -6,12 +6,22 @@
  * the same way, whoever makes it.
  */
 import { type Database, openDatabase, schema } from "@anche/db";
-import { and, asc, count, eq, lt, lte, sql } from "drizzle-orm";
+import { and, asc, count, eq, lt, lte, ne, sql } from "drizzle-orm";
 import { Command, type CommandInput, type CommandResult, type Origin, type Rejection } from "./commands.ts";
 import { CardId, DeckId, NoteId, newCardId, newDeckId, newNoteId } from "./ids.ts";
 import { type Journal, startJournal, undoLatestChangeSet } from "./journal.ts";
 import { NoteContent, cardFaces } from "./note-content.ts";
-import { type Rating, type Schedule, endOfStudyDay, newSchedule, previewDueDates, reschedule } from "./scheduling.ts";
+import {
+	Rating,
+	type Schedule,
+	endOfStudyDay,
+	newSchedule,
+	makeScheduler,
+	previewDueDates,
+	reschedule,
+	reviewHistory,
+	studyDayEnds,
+} from "./scheduling.ts";
 
 /** How many cards wait to be studied in the current study day, by kind. */
 export type DueCounts = {
@@ -37,9 +47,33 @@ export type CardView = { id: CardId; ordinal: number; question: string; answer: 
 
 export type NoteView = { id: NoteId; deckId: DeckId; content: NoteContent; cards: CardView[] };
 
+/** A reviewed card whose interval is at least this many days is mature. Matches Anki. */
+const MATURE_INTERVAL_DAYS = 21;
+const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
+const OVERVIEW_LIST_LENGTH = 6;
+
+/** What the page of one deck shows beyond the deck's summary. */
+export type DeckOverview = {
+	deck: DeckSummary;
+	/**
+	 * Every card of the deck, by how well it is known. A young or mature card
+	 * has been reviewed at least once; a mature card's interval is 21 days or more.
+	 */
+	maturity: { new: number; young: number; mature: number };
+	/** Cards of notes added in the last seven days. */
+	cardsAddedThisWeek: number;
+	/** The first card of each of the newest notes, newest first. At most six. */
+	recentlyAdded: (CardView & { addedAt: Date })[];
+	/** The cards the user has forgotten most often, worst first. At most six; cards never forgotten are left out. */
+	hardestCards: (CardView & { lapses: number })[];
+};
+
 export type UndoResult = { kind: "undone"; summary: string } | { kind: "nothingToUndo" };
 
 export type Anche = {
+	setRetention: (percent: number) => Promise<void>;
+	reviews: () => { at: number; rating: Rating }[];
+
 	/**
 	 * Validates and applies one command. An applied command is one undo step.
 	 * A rejected command changes nothing.
@@ -57,6 +91,14 @@ export type Anche = {
 	 * study only that deck.
 	 */
 	nextCard: (deckId?: DeckId) => StudyCard | null;
+	/** Statistics for the page of one deck, or null when the deck does not exist. */
+	deckOverview: (deckId: DeckId) => DeckOverview | null;
+	/**
+	 * How many reviewed cards fall due on each of the next `days` study days,
+	 * today first. Today includes overdue cards. New cards are not counted,
+	 * because nothing schedules them yet. Pass a deck to count only that deck.
+	 */
+	forecast: (options: { deckId?: DeckId; days: number }) => number[];
 	/** Releases the database file. The collection must not be used afterwards. */
 	close: () => void;
 };
@@ -70,7 +112,12 @@ export type AncheOptions = {
 
 type Applied = Extract<CommandResult, { kind: "applied" }>;
 type Outcome = Applied | Rejection;
-type Context = { database: Database; journal: Journal; now: Date };
+type Context = {
+	database: Database;
+	journal: Journal;
+	engine: Awaited<ReturnType<typeof makeScheduler>> | undefined;
+	now: Date;
+};
 
 function isRejection(outcome: Outcome): outcome is Rejection {
 	return outcome.kind !== "applied";
@@ -85,12 +132,22 @@ function findNote(database: Database, noteId: NoteId) {
 }
 
 function cardsOfNote(database: Database, noteId: string) {
-	return database.select().from(schema.cards).where(eq(schema.cards.noteId, noteId)).orderBy(asc(schema.cards.ordinal)).all();
+	return database
+		.select()
+		.from(schema.cards)
+		.where(eq(schema.cards.noteId, noteId))
+		.orderBy(asc(schema.cards.ordinal))
+		.all();
 }
 
 function insertCard({ database, journal, now }: Context, card: { noteId: NoteId; ordinal: number }): void {
 	const id = newCardId();
-	journal.track("cards", id, () => database.insert(schema.cards).values({ id, ...card, ...newSchedule(now) }).run());
+	journal.track("cards", id, () =>
+		database
+			.insert(schema.cards)
+			.values({ id, ...card, ...newSchedule(now) })
+			.run(),
+	);
 }
 
 /** Selects the cards that can be studied at `now`: every new card, and learning and review cards that are due. */
@@ -120,6 +177,17 @@ function apply(context: Context, command: Command): Outcome {
 	const { database, journal, now } = context;
 
 	switch (command.kind) {
+		case "addNotes": {
+			if (!findDeck(database, command.deckId)) return { kind: "deckNotFound", deckId: command.deckId };
+			for (const content of command.notes) apply(context, { kind: "addNote", deckId: command.deckId, content });
+			return { kind: "applied", summary: `Add ${command.notes.length} notes`, created: null };
+		}
+		case "deleteNotes": {
+			const ids = new Set(command.ids);
+			for (const noteId of ids) if (!findNote(database, noteId)) return { kind: "noteNotFound", noteId };
+			for (const id of ids) deleteNoteWithCards(context, id);
+			return { kind: "applied", summary: `Delete ${ids.size} notes`, created: null };
+		}
 		case "createDeck": {
 			const id = newDeckId();
 			journal.track("decks", id, () =>
@@ -138,7 +206,11 @@ function apply(context: Context, command: Command): Outcome {
 		case "deleteDeck": {
 			const deck = findDeck(database, command.deckId);
 			if (deck === undefined) return { kind: "deckNotFound", deckId: command.deckId };
-			const notes = database.select({ id: schema.notes.id }).from(schema.notes).where(eq(schema.notes.deckId, deck.id)).all();
+			const notes = database
+				.select({ id: schema.notes.id })
+				.from(schema.notes)
+				.where(eq(schema.notes.deckId, deck.id))
+				.all();
 			for (const note of notes) {
 				deleteNoteWithCards(context, note.id);
 			}
@@ -191,7 +263,7 @@ function apply(context: Context, command: Command): Outcome {
 			const card = database.select().from(schema.cards).where(eq(schema.cards.id, command.cardId)).get();
 			if (card === undefined) return { kind: "cardNotFound", cardId: command.cardId };
 			const schedule: Schedule = { dueAt: card.dueAt, status: card.status, memory: card.memory };
-			const next = reschedule({ schedule, rating: command.rating, now });
+			const next = reschedule({ schedule, rating: command.rating, now }, context.engine);
 			journal.track("cards", card.id, () =>
 				database.update(schema.cards).set(next).where(eq(schema.cards.id, card.id)).run(),
 			);
@@ -207,9 +279,25 @@ function apply(context: Context, command: Command): Outcome {
 /** Opens the collection stored at `options.path`, creating it when it does not exist. */
 export function openAnche(options: AncheOptions): Anche {
 	const database = openDatabase(options.path);
+	let engine: Context["engine"];
 	const now = options.now ?? (() => new Date());
 
 	return {
+		async setRetention(percent) {
+			engine = await makeScheduler(percent);
+		},
+		reviews() {
+			const changes = schema.changeSets;
+			return database
+				.select({ at: changes.createdAt, summary: changes.summary })
+				.from(changes)
+				.where(sql`${changes.undoneAt} is null and ${changes.summary} like 'Review card as %'`)
+				.all()
+				.flatMap((row) => {
+					const rating = Rating.safeParse(row.summary.slice("Review card as ".length));
+					return rating.success ? [{ at: row.at.getTime(), rating: rating.data }] : [];
+				});
+		},
 		execute(input, { origin = "user" } = {}) {
 			const parsed = Command.safeParse(input);
 			if (!parsed.success) {
@@ -218,7 +306,7 @@ export function openAnche(options: AncheOptions): Anche {
 
 			const outcome = database.transaction((): Outcome => {
 				const journal = startJournal(database);
-				const result = apply({ database, journal, now: now() }, parsed.data);
+				const result = apply({ database, journal, engine, now: now() }, parsed.data);
 				if (!isRejection(result)) {
 					journal.save({ origin, summary: result.summary, now: now() });
 				}
@@ -299,7 +387,9 @@ export function openAnche(options: AncheOptions): Anche {
 				.get();
 			if (row === undefined) return null;
 
-			const face = cardFaces(NoteContent.parse(row.note.content)).find((candidate) => candidate.ordinal === row.card.ordinal);
+			const face = cardFaces(NoteContent.parse(row.note.content)).find(
+				(candidate) => candidate.ordinal === row.card.ordinal,
+			);
 			if (face === undefined) {
 				throw new Error(`Card ${row.card.id} has no matching deletion in note ${row.note.id}`);
 			}
@@ -309,8 +399,84 @@ export function openAnche(options: AncheOptions): Anche {
 				noteId: NoteId.parse(row.note.id),
 				deckId: DeckId.parse(row.note.deckId),
 				...face,
-				dueAfter: previewDueDates({ schedule, now: at }),
+				dueAfter: previewDueDates({ schedule, now: at }, engine),
 			};
+		},
+
+		deckOverview(deckId) {
+			const deck = this.decks().find((candidate) => candidate.id === deckId);
+			if (deck === undefined) return null;
+
+			const weekAgo = new Date(now().getTime() - WEEK_MS);
+			const maturity = { new: 0, young: 0, mature: 0 };
+			let cardsAddedThisWeek = 0;
+			const lapsed: { cardId: CardId; lapses: number }[] = [];
+			const rows = database
+				.select({ card: schema.cards, addedAt: schema.notes.createdAt })
+				.from(schema.cards)
+				.innerJoin(schema.notes, eq(schema.notes.id, schema.cards.noteId))
+				.where(eq(schema.notes.deckId, deckId))
+				.all();
+			for (const { card, addedAt } of rows) {
+				if (addedAt >= weekAgo) cardsAddedThisWeek += 1;
+				if (card.status === "new") {
+					maturity.new += 1;
+					continue;
+				}
+				const history = reviewHistory({ dueAt: card.dueAt, status: card.status, memory: card.memory });
+				maturity[history.intervalDays >= MATURE_INTERVAL_DAYS ? "mature" : "young"] += 1;
+				if (history.lapses > 0) lapsed.push({ cardId: CardId.parse(card.id), lapses: history.lapses });
+			}
+
+			const notes = this.notes(deckId);
+			const cardsById = new Map(notes.flatMap((note) => note.cards).map((card) => [card.id, card]));
+			const addedAtByNote = new Map(rows.map(({ card, addedAt }) => [card.noteId, addedAt]));
+
+			return {
+				deck,
+				maturity,
+				cardsAddedThisWeek,
+				// `notes` lists oldest first, so the newest notes are at the end.
+				recentlyAdded: notes
+					.toReversed()
+					.slice(0, OVERVIEW_LIST_LENGTH)
+					.flatMap((note) => {
+						const card = note.cards[0];
+						const addedAt = addedAtByNote.get(note.id);
+						return card === undefined || addedAt === undefined ? [] : [{ ...card, addedAt }];
+					}),
+				hardestCards: lapsed
+					.toSorted((a, b) => b.lapses - a.lapses || a.cardId.localeCompare(b.cardId))
+					.slice(0, OVERVIEW_LIST_LENGTH)
+					.flatMap(({ cardId, lapses }) => {
+						const card = cardsById.get(cardId);
+						return card === undefined ? [] : [{ ...card, lapses }];
+					}),
+			};
+		},
+
+		forecast({ deckId, days }) {
+			const ends = studyDayEnds({ now: now(), days });
+			const lastEnd = ends.at(-1);
+			if (lastEnd === undefined) return [];
+			const dueDates = database
+				.select({ dueAt: schema.cards.dueAt })
+				.from(schema.cards)
+				.innerJoin(schema.notes, eq(schema.notes.id, schema.cards.noteId))
+				.where(
+					and(
+						ne(schema.cards.status, "new"),
+						lt(schema.cards.dueAt, lastEnd),
+						deckId === undefined ? undefined : eq(schema.notes.deckId, deckId),
+					),
+				)
+				.all();
+			const counts = ends.map(() => 0);
+			for (const { dueAt } of dueDates) {
+				const day = ends.findIndex((end) => dueAt < end);
+				if (counts[day] !== undefined) counts[day] += 1;
+			}
+			return counts;
 		},
 
 		close() {

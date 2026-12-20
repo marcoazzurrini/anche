@@ -4,7 +4,7 @@
 import { Electroview } from "electrobun/view";
 import type { AncheRPC } from "../shared/rpc.ts";
 
-const rpc = Electroview.defineRPC<AncheRPC>({ handlers: { requests: {}, messages: {} } });
+const rpc = Electroview.defineRPC<AncheRPC>({ maxRequestTime: 125000, handlers: { requests: {}, messages: {} } });
 
 // Constructing the Electroview connects this window to the main process.
 // oxlint-disable-next-line no-new

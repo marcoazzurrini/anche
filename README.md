@@ -1,6 +1,6 @@
 # Anche
 
-A spaced-repetition flashcard app for the desktop, with typed or dictated answers graded by a model and an agent that can edit decks and teach.
+A macOS flashcard app with FSRS scheduling, keyboard review, optional typed-answer grading and a Claude tutor.
 
 ## Layout
 
@@ -8,7 +8,7 @@ A spaced-repetition flashcard app for the desktop, with typed or dictated answer
 apps/desktop    Electrobun app: Bun main process and React renderer
 packages/core   The collection: commands, queries and undo. The only way to change data
 packages/db     Database tables and migrations. Used only by core
-packages/ui     Design tokens, generated from the penna design file
+packages/ui     Design tokens, generated from the penna design file, and the components built on them
 scripts/        Token generator and the local verify script
 .penna/         Design file (open with penna)
 ```
@@ -37,3 +37,13 @@ scripts/        Token generator and the local verify script
 1. Create a branch and open a pull request. Direct pushes to `main` are blocked.
 2. CI runs the fast checks.
 3. Before merging, commit, push, and run `bun run verify`. The pull request can merge once both the `check` and `verify/local` statuses pass.
+
+## Studying
+
+Create a deck, then open Add for basic or cloze cards. Get decks previews a starter set. Import file takes two nonempty columns from CSV, TSV or text. Anki package archives and historical schedules are not supported. Confirm the preview before importing. A batch is one undo step.
+
+Press Space outside text fields to reveal a card and 1 through 4 to rate it. Study ahead is an ungraded practice pass. Settings changes desired retention for future reviews. Stats counts every active rating, including learning steps.
+
+Claude uses the signed-in local Claude Code executable. It receives recent conversation turns and proposes basic cards for approval. Check answer sends the current question, reference and response to OpenRouter when OPENROUTER_API_KEY is in the app environment. ANCHE_GRADER_MODEL overrides the default model. Local review needs neither provider.
+
+Run `bun run --filter @anche/desktop build` for the local Apple Silicon bundle and disk image. The verification guide is in `.cursor/skills/verify-anche/SKILL.md`.

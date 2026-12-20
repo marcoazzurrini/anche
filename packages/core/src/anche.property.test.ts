@@ -14,6 +14,8 @@ type Step =
 	| { kind: "createDeck"; name: string }
 	| { kind: "renameDeck"; deck: number; name: string }
 	| { kind: "deleteDeck"; deck: number }
+	| { kind: "addNotes"; deck: number; notes: NoteContentInput[] }
+	| { kind: "deleteNotes"; deck: number }
 	| { kind: "addNote"; deck: number; content: NoteContentInput }
 	| { kind: "editNote"; deck: number; note: number; content: NoteContentInput }
 	| { kind: "deleteNote"; deck: number; note: number }
@@ -61,6 +63,10 @@ function toCommand(anche: Anche, generated: Exclude<Step, { kind: "wait" }>): Co
 			return { kind: "renameDeck", deckId, name: generated.name };
 		case "deleteDeck":
 			return { kind: "deleteDeck", deckId };
+		case "addNotes":
+			return { kind: "addNotes", deckId, notes: generated.notes };
+		case "deleteNotes":
+			return { kind: "deleteNotes", ids: deck ? anche.notes(deck.id).map((n) => n.id) : [] };
 		case "addNote":
 			return { kind: "addNote", deckId, content: generated.content };
 		case "editNote":
@@ -80,7 +86,11 @@ function toCommand(anche: Anche, generated: Exclude<Step, { kind: "wait" }>): Co
 
 /** Everything a user can observe about the collection at the current time. */
 function snapshot(anche: Anche) {
-	return { decks: anche.decks().map((deck) => ({ deck, notes: anche.notes(deck.id) })), nextCard: anche.nextCard() };
+	return {
+		reviews: anche.reviews(),
+		decks: anche.decks().map((deck) => ({ deck, notes: anche.notes(deck.id) })),
+		nextCard: anche.nextCard(),
+	};
 }
 
 const START = new Date(2026, 0, 5, 9, 0, 0);
@@ -156,6 +166,39 @@ test("deck counts always match the notes and cards that the deck lists", () => {
 	);
 });
 
+test("a deck overview and the forecast always agree with the deck's counts", () => {
+	fc.assert(
+		fc.property(steps, (generatedSteps) => {
+			withCollection((collection) => {
+				const { anche } = collection;
+				for (const generated of generatedSteps) {
+					runStep(collection, generated);
+					let dueTodayInAllDecks = 0;
+					for (const deck of anche.decks()) {
+						const overview = anche.deckOverview(deck.id);
+						if (overview === null) throw new Error(`Deck ${deck.id} is listed but has no overview`);
+						const { maturity } = overview;
+						expect(overview.deck).toEqual(deck);
+						expect(maturity.new + maturity.young + maturity.mature).toBe(deck.cardCount);
+						expect(maturity.new).toBe(deck.due.new);
+						expect(overview.cardsAddedThisWeek).toBeLessThanOrEqual(deck.cardCount);
+						expect(overview.recentlyAdded).toHaveLength(Math.min(deck.noteCount, 6));
+						expect(overview.hardestCards.every((card) => card.lapses > 0)).toBe(true);
+
+						const forecast = anche.forecast({ deckId: deck.id, days: 30 });
+						expect(forecast[0]).toBe(deck.due.learning + deck.due.review);
+						expect(forecast.reduce((total, cards) => total + cards, 0)).toBeLessThanOrEqual(
+							maturity.young + maturity.mature,
+						);
+						dueTodayInAllDecks += deck.due.learning + deck.due.review;
+					}
+					expect(anche.forecast({ days: 30 })[0]).toBe(dueTodayInAllDecks);
+				}
+			});
+		}),
+	);
+});
+
 test("a card is offered exactly when some deck reports a card that can be studied now", () => {
 	fc.assert(
 		fc.property(steps, (generatedSteps) => {
@@ -193,4 +236,26 @@ test("any input at all is either applied or rejected, and never throws", () => {
 			});
 		}),
 	);
+});
+
+test("a missing note rejects the whole batch and undo removes the imported group", () => {
+	withCollection(({ anche }) => {
+		anche.execute({ kind: "createDeck", name: "French" });
+		const deck = anche.decks()[0];
+		if (!deck) throw new Error("Missing deck");
+		const result = anche.execute({
+			kind: "addNotes",
+			deckId: deck.id,
+			notes: ["un", "deux"].map((front) => ({ kind: "basic", front, back: front })),
+		});
+		expect(result.kind).toBe("applied");
+		const notes = anche.notes(deck.id);
+		expect(notes).toHaveLength(2);
+		expect(anche.execute({ kind: "deleteNotes", ids: [notes[0]?.id ?? "", crypto.randomUUID()] }).kind).toBe(
+			"rejected",
+		);
+		expect(anche.notes(deck.id)).toEqual(notes);
+		anche.undo();
+		expect(anche.notes(deck.id)).toHaveLength(0);
+	});
 });
