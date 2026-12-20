@@ -205,3 +205,9 @@ The grade buttons always leave scheduling to the user. OpenRouter gives advice o
 The initial statistics read active review entries in the undo journal. Keep the review summary prefix stable until a dedicated history migration replaces that projection. The retention target changes future FSRS calculations without rewriting existing due dates.
 
 Local operation logs contain timing and completion only. One previous file is retained after rotation. No remote telemetry is enabled.
+
+## Archive migration
+
+A file selection produces a main-process snapshot. Only its identifier and a short preview cross into the window. Confirmation consumes the identifier once. Imported decks, cards, and source review records share one transaction and undo step. Separate new decks avoid silently overwriting a matching name.
+
+The importer reads plain basic and numbered cloze fields and refuses unsupported card queues. It keeps original source card rows and review logs in a separate table. Existing collections need an additive migration. Future FSRS memory is estimated by replaying ratings. Current intervals and due dates are carried over, using the collection creation day for Anki day offsets.

@@ -28,10 +28,16 @@ export type DeckOverviewMessage = Omit<DeckOverview, "recentlyAdded"> & {
 	recentlyAdded: (CardView & { addedAt: number })[];
 };
 
+export type ArchivePreview =
+	| null
+	| { error: string }
+	| { id: string; cards: number; decks: string[]; reviews: number; sample: { question: string; answer: string }[] };
 export type Reply = { message: string; cards: { front: string; back: string }[] };
 export type AncheRPC = {
 	bun: RPCSchema<{
 		requests: {
+			previewArchive: { params: Record<string, never>; response: ArchivePreview };
+			confirmArchive: { params: { id: string }; response: boolean };
 			reviews: { params: Record<string, never>; response: { at: number; rating: Rating }[] };
 			retention: { params: { percent?: number }; response: number };
 			ask: { params: { prompt: string }; response: Reply };
@@ -44,7 +50,7 @@ export type AncheRPC = {
 			/** Reviewed cards that fall due on each of the next `days` study days, today first. Null counts every deck. */
 			forecast: { params: { deckId: string | null; days: number }; response: number[] };
 			nextCard: { params: { deckId: DeckId | null }; response: StudyCardMessage | null };
-			execute: { params: CommandInput; response: CommandResult };
+			execute: { params: Exclude<CommandInput, { kind: "importAnki" }>; response: CommandResult };
 			undo: { params: Record<string, never>; response: UndoResult };
 		};
 		messages: Record<string, never>;

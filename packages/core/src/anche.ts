@@ -7,6 +7,7 @@
  */
 import { type Database, openDatabase, schema } from "@anche/db";
 import { and, asc, count, eq, lt, lte, ne, sql } from "drizzle-orm";
+import { Source, ratings, importedSchedule } from "./anki.ts";
 import { Command, type CommandInput, type CommandResult, type Origin, type Rejection } from "./commands.ts";
 import { CardId, DeckId, NoteId, newCardId, newDeckId, newNoteId } from "./ids.ts";
 import { type Journal, startJournal, undoLatestChangeSet } from "./journal.ts";
@@ -188,6 +189,37 @@ function apply(context: Context, command: Command): Outcome {
 			for (const id of ids) deleteNoteWithCards(context, id);
 			return { kind: "applied", summary: `Delete ${ids.size} notes`, created: null };
 		}
+		case "importAnki": {
+			const decks = new Map<string, DeckId>();
+			for (const { deck, content, sources } of command.notes) {
+				let deckId = decks.get(deck);
+				if (!deckId) {
+					const id = newDeckId();
+					journal.track("decks", id, () =>
+						database.insert(schema.decks).values({ id, name: deck, createdAt: now }).run(),
+					);
+					decks.set(deck, id);
+					deckId = id;
+				}
+				const noteId = newNoteId();
+				const note = { id: noteId, deckId, content, createdAt: now, updatedAt: now };
+				journal.track("notes", noteId, () => database.insert(schema.notes).values(note).run());
+				for (const [index, face] of cardFaces(content).entries()) {
+					const source = sources[index];
+					if (!source) throw new Error("Missing card history");
+					const id = newCardId();
+					const schedule = importedSchedule(source, now);
+					journal.track("cards", id, () =>
+						database
+							.insert(schema.cards)
+							.values({ id, noteId, ordinal: face.ordinal, ...schedule })
+							.run(),
+					);
+					journal.track("anki_history", id, () => database.insert(schema.ankiHistory).values({ id, source }).run());
+				}
+			}
+			return { kind: "applied", summary: `Import ${command.notes.length} Anki notes`, created: null };
+		}
 		case "createDeck": {
 			const id = newDeckId();
 			journal.track("decks", id, () =>
@@ -287,6 +319,11 @@ export function openAnche(options: AncheOptions): Anche {
 			engine = await makeScheduler(percent);
 		},
 		reviews() {
+			const imported = database
+				.select()
+				.from(schema.ankiHistory)
+				.all()
+				.flatMap((row) => ratings(Source.parse(row.source)));
 			const changes = schema.changeSets;
 			return database
 				.select({ at: changes.createdAt, summary: changes.summary })
@@ -296,7 +333,8 @@ export function openAnche(options: AncheOptions): Anche {
 				.flatMap((row) => {
 					const rating = Rating.safeParse(row.summary.slice("Review card as ".length));
 					return rating.success ? [{ at: row.at.getTime(), rating: rating.data }] : [];
-				});
+				})
+				.concat(imported);
 		},
 		execute(input, { origin = "user" } = {}) {
 			const parsed = Command.safeParse(input);

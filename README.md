@@ -40,7 +40,7 @@ scripts/        Token generator and the local verify script
 
 ## Studying
 
-Create a deck, then open Add for basic or cloze cards. Get decks previews a starter set. Import file takes two nonempty columns from CSV, TSV or text. Anki package archives and historical schedules are not supported. Confirm the preview before importing. A batch is one undo step.
+Create a deck, then open Add for basic or cloze cards. Get decks previews a starter set. Import file takes two nonempty columns from CSV, TSV or text. Anki package preview supports basic and cloze collections up to 128 MB and 50,000 cards. It creates new decks and preserves source intervals, due dates and review logs. FSRS memory is reconstructed from ratings. Custom templates, media, filtered decks and suspended cards are unsupported. Confirm the preview before importing. A batch is one undo step.
 
 Press Space outside text fields to reveal a card and 1 through 4 to rate it. Study ahead is an ungraded practice pass. Settings changes desired retention for future reviews. Stats counts every active rating, including learning steps.
 

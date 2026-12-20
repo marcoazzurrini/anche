@@ -10,4 +10,4 @@ Decks → Import file
 Fill Or paste text with two comma-separated pairs on separate lines. Click Import 2 cards. Verify both pairs in Browse.
 
 ## Gotchas
-Use an existing deck. Only two-column text is supported.
+Use an existing deck. For Anki archives use Choose Anki package and check deck names, card count and review history before confirming.

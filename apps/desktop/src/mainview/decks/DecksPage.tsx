@@ -108,7 +108,7 @@ function FirstRun({ onCreate }: { onCreate: () => void }) {
 					</Button>
 				</div>
 				<p {...stylex.props(text.small, styles.emptyNote)}>
-					Preview two-column CSV, TSV or text files before adding cards.
+					Preview an Anki package or two-column text file before adding cards.
 				</p>
 			</div>
 		</div>

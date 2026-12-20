@@ -68,10 +68,11 @@ export function startJournal(database: Database): Journal & {
 				.values({ origin, summary, createdAt: now })
 				.returning({ id: schema.changeSets.id })
 				.get();
-			database
-				.insert(schema.rowChanges)
-				.values(changes.map((change) => ({ ...change, changeSetId: changeSet.id })))
-				.run();
+			for (let i = 0; i < changes.length; i += 100)
+				database
+					.insert(schema.rowChanges)
+					.values(changes.slice(i, i + 100).map((change) => ({ ...change, changeSetId: changeSet.id })))
+					.run();
 		},
 	};
 }
