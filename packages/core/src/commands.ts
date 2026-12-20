@@ -4,6 +4,7 @@
  * Commands are plain data, so the interface, the agent and tests all describe
  * an edit the same way and send it through `Anche.execute`.
  */
+import { AnkiNotes } from "./anki.ts";
 import { z } from "zod";
 import { CardId, DeckId, NoteId } from "./ids.ts";
 import { NoteContent } from "./note-content.ts";
@@ -15,6 +16,7 @@ const DeckName = z
 	.refine((name) => name !== "", "must not be blank");
 
 export const Command = z.discriminatedUnion("kind", [
+	z.object({ kind: z.literal("importAnki"), notes: AnkiNotes }),
 	z.object({ kind: z.literal("createDeck"), name: DeckName }),
 	z.object({ kind: z.literal("renameDeck"), deckId: DeckId, name: DeckName }),
 	/** Deletes the deck with all its notes and cards. */

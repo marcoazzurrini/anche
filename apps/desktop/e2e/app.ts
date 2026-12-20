@@ -80,13 +80,19 @@ export type LaunchOptions = {
 	 * Without a seed the collection is empty.
 	 */
 	seed?: Seed;
+	archive?: Uint8Array;
 };
 
-export async function launchApp({ seed }: LaunchOptions = {}): Promise<RunningApp> {
+export async function launchApp({ seed, archive }: LaunchOptions = {}): Promise<RunningApp> {
 	const port = await findFreePort();
 	const endpoint = `http://127.0.0.1:${port}`;
 	const dataDirectory = await mkdtemp(join(tmpdir(), "anche-e2e-"));
 	const seedEnvironment: Record<string, string> = {};
+	if (archive) {
+		const path = join(dataDirectory, "test.apkg");
+		await writeFile(path, archive);
+		seedEnvironment["ANCHE_TEST_ARCHIVE"] = path;
+	}
 	if (seed !== undefined) {
 		const seedFile = join(dataDirectory, "seed.json");
 		await writeFile(seedFile, JSON.stringify(seed));

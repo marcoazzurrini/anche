@@ -82,7 +82,7 @@ export const rowChanges = sqliteTable(
 		changeSetId: integer("change_set_id")
 			.notNull()
 			.references(() => changeSets.id),
-		tableName: text("table_name", { enum: ["decks", "notes", "cards"] }).notNull(),
+		tableName: text("table_name", { enum: ["decks", "notes", "cards", "anki_history"] }).notNull(),
 		rowId: text("row_id").notNull(),
 		/** The row before the change as JSON, or null when the change created the row. */
 		before: text("before", { mode: "json" }).$type<Record<string, unknown>>(),
@@ -91,3 +91,9 @@ export const rowChanges = sqliteTable(
 	},
 	(table) => [index("row_changes_change_set_id").on(table.changeSetId)],
 );
+
+/** One immutable source record per imported card, retained through subsequent edits. */
+export const ankiHistory = sqliteTable("anki_history", {
+	id: text("id").primaryKey(),
+	source: text("source", { mode: "json" }).$type<unknown>().notNull(),
+});

@@ -17,7 +17,10 @@ export function useDecks() {
 
 /** The data is null when the deck does not exist. */
 export function useDeckOverview(deckId: string) {
-	return useQuery({ queryKey: [COLLECTION, "deckOverview", deckId], queryFn: () => collection.deckOverview({ deckId }) });
+	return useQuery({
+		queryKey: [COLLECTION, "deckOverview", deckId],
+		queryFn: () => collection.deckOverview({ deckId }),
+	});
 }
 
 export function useNotes(deckId: string) {
@@ -41,7 +44,7 @@ export function useForecast({ deckId = null, days }: { deckId?: string | null; d
 export function useExecute() {
 	const queryClient = useQueryClient();
 	return useMutation({
-		mutationFn: (command: CommandInput) => collection.execute(command),
+		mutationFn: (command: Exclude<CommandInput, { kind: "importAnki" }>) => collection.execute(command),
 		onSuccess: () => queryClient.invalidateQueries({ queryKey: [COLLECTION] }),
 	});
 }

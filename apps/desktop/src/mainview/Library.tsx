@@ -1,3 +1,4 @@
+import { Archive } from "./Archive.tsx";
 import type { NoteView, NoteContent } from "@anche/core";
 import { Button, useToast } from "@anche/ui";
 import * as sx from "@stylexjs/stylex";
@@ -291,6 +292,7 @@ export function ImportPage({ starters = false }: { starters?: boolean }) {
 	const notes = parsed.notes;
 	return (
 		<Page title={starters ? "Starter decks" : "Import"}>
+			{!starters && <Archive />}
 			{starters && (
 				<div {...sx.props(s.grid)}>
 					{samples.map((sample) => (

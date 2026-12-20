@@ -1,3 +1,4 @@
+import { archive } from "../../../packages/core/src/anki.fixture.ts";
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { type RunningApp, launchApp } from "./app.ts";
 import { saveEvidence, useDesignSize } from "./evidence.ts";
@@ -7,7 +8,7 @@ const LAUNCH_TIMEOUT_MS = 150_000;
 let app: RunningApp;
 
 beforeAll(async () => {
-	app = await launchApp();
+	app = await launchApp({ archive: archive(true) });
 	await useDesignSize(app.page);
 }, LAUNCH_TIMEOUT_MS);
 
@@ -245,4 +246,29 @@ test("random editing and focus changes never reveal an answer before the user as
 		),
 		{ numRuns: 12 },
 	);
+}, 15000);
+
+test("an archive is previewed before import, confirmed once and undone as a whole", async () => {
+	const { page } = app;
+	const home = page.getByRole("link", { name: "Decks" });
+	const choose = async () => {
+		await home.click();
+		await page.getByRole("button", { name: "Import file" }).click();
+		await page.getByRole("button", { name: "Choose Anki package" }).click();
+		await page.getByText("Rome", { exact: true }).waitFor();
+	};
+	await choose();
+	await saveEvidence(page, "anki-preview");
+	await page.getByRole("button", { name: "Cancel" }).click();
+	await home.click();
+	await deckRow("Spanish").waitFor();
+	expect(await deckRow("Geography").count()).toBe(0);
+	await choose();
+	await page.getByRole("button", { name: /^Import 1 Anki card/ }).click();
+	await page.getByText(/Imported ·/).waitFor();
+	await home.click();
+	await deckRow("Geography").waitFor();
+	await page.keyboard.press("Meta+z");
+	await deckRow("Geography").waitFor({ state: "detached" });
+	await deckRow("Spanish").waitFor();
 }, 15000);

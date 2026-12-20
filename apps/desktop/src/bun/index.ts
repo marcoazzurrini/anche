@@ -1,3 +1,4 @@
+import { archives } from "./archive.ts";
 import { monitor } from "./monitor.ts";
 import { ask, grade } from "./models.ts";
 import { mkdirSync, existsSync, readFileSync, writeFileSync } from "node:fs";
@@ -28,6 +29,7 @@ await anche.setRetention(percent);
 const rpc = BrowserView.defineRPC<AncheRPC>({
 	handlers: {
 		requests: {
+			...archives(anche),
 			reviews: () => anche.reviews(),
 			retention: async (input) => {
 				if (input.percent !== undefined) {
