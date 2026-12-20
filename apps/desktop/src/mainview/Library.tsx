@@ -428,11 +428,12 @@ export function Stats() {
 	);
 }
 export function Settings() {
+	const version = useQuery({ queryKey: ["appVersion"], queryFn: () => collection.appVersion({}) });
 	const client = useQueryClient();
 	const current = useQuery({ queryKey: ["retention"], queryFn: () => collection.retention({}) });
 	const [pending, set] = useState(false);
 	return (
-		<Page title="Settings">
+		<Page title="Settings" actions={version.data && <span {...sx.props(s.muted)}>Anche {version.data}</span>}>
 			<div {...sx.props(s.panel)}>
 				<h2>Scheduling</h2>
 				<label>

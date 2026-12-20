@@ -4,7 +4,7 @@ import { ask, grade } from "./models.ts";
 import { mkdirSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { DeckId, openAnche } from "@anche/core";
-import { BrowserView, BrowserWindow, Utils } from "electrobun/main";
+import { BrowserView, BrowserWindow, Updater, Utils } from "electrobun/main";
 import type { AncheRPC } from "../shared/rpc.ts";
 import { seedCollection } from "./seed.ts";
 
@@ -30,6 +30,7 @@ const rpc = BrowserView.defineRPC<AncheRPC>({
 	handlers: {
 		requests: {
 			...archives(anche),
+			appVersion: () => Updater.localInfo.version(),
 			reviews: () => anche.reviews(),
 			retention: async (input) => {
 				if (input.percent !== undefined) {

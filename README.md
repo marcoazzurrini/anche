@@ -48,3 +48,15 @@ Press Space outside text fields to reveal a card and 1 through 4 to rate it. Stu
 Claude uses the signed-in local Claude Code executable. It receives recent conversation turns and proposes basic cards for approval. Check answer sends the current question, reference and response to OpenRouter when OPENROUTER_API_KEY is in the app environment. ANCHE_GRADER_MODEL overrides the default model. Local review needs neither provider.
 
 Run `bun run --filter @anche/desktop build` for the local Apple Silicon bundle and disk image. The verification guide is in `.cursor/skills/verify-anche/SKILL.md`.
+
+## Personal installation on Apple Silicon
+
+Run `bun run install:mac` once from this checkout. This registers a per-user LaunchAgent and immediately checks GitHub. Requires Bun, Node, Apple Command Line Tools and write access to /Applications. The install is asynchronous. Open /Applications/Anche.app after the log reports Installed. Settings shows the installed version.
+
+The job checks the protected main branch at login and every 15 minutes while logged in. It builds only when the commit changed and Anche is closed. Quit Anche and leave it closed through the next check and build. Reopen normally. A check can also be requested with `bun run update:mac`. The update log is at `~/Library/Application Support/AncheUpdater/update.log`.
+
+- `bun run disable-updates:mac` unregisters the job. Do this before removing the app.
+- `bun run rollback:mac` with Anche closed exchanges the current and previous app bundles and disables checks. It does not roll back your database. Check migration compatibility before downgrading.
+- Run `bun run install:mac` again to re-enable updates, refresh the helper after changing it or register a new Node installation path.
+
+This private workflow trusts code on marcoazzurrini/anche main and runs it as the logged-in user. It never uses the working checkout for background builds. Do not distribute this local build. Public distribution needs a separate signed, notarized release process.

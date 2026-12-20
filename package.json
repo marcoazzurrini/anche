@@ -7,6 +7,10 @@
 		"packages/*"
 	],
 	"scripts": {
+		"install:mac": "/usr/bin/python3 scripts/mac_update.py install",
+		"update:mac": "/usr/bin/python3 scripts/mac_update.py update",
+		"rollback:mac": "/usr/bin/python3 scripts/mac_update.py rollback",
+		"disable-updates:mac": "/usr/bin/python3 scripts/mac_update.py disable",
 		"dev": "bun run --filter @anche/desktop dev",
 		"tokens": "bun scripts/sync-tokens.ts",
 		"lint": "oxlint",
