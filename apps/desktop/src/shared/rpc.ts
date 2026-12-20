@@ -36,6 +36,7 @@ export type Reply = { message: string; cards: { front: string; back: string }[] 
 export type AncheRPC = {
 	bun: RPCSchema<{
 		requests: {
+			appVersion: { params: Record<string, never>; response: string };
 			previewArchive: { params: Record<string, never>; response: ArchivePreview };
 			confirmArchive: { params: { id: string }; response: boolean };
 			reviews: { params: Record<string, never>; response: { at: number; rating: Rating }[] };

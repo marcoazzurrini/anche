@@ -211,3 +211,7 @@ Local operation logs contain timing and completion only. One previous file is re
 A file selection produces a main-process snapshot. Only its identifier and a short preview cross into the window. Confirmation consumes the identifier once. Imported decks, cards, and source review records share one transaction and undo step. Separate new decks avoid silently overwriting a matching name.
 
 The importer reads plain basic and numbered cloze fields and refuses unsupported card queues. It keeps original source card rows and review logs in a separate table. Existing collections need an additive migration. Future FSRS memory is estimated by replaying ratings. Current intervals and due dates are carried over, using the collection creation day for Anki day offsets.
+
+## Personal macOS installation
+
+The stable app lives in /Applications and keeps its collection under Electrobun user data. A user LaunchAgent checks the protected GitHub main branch every 15 minutes. A fresh clone and frozen install isolate builds from ongoing development. The build number follows the first-parent commit count. A successful build exchanges directories atomically on the same filesystem and retains the previous bundle. The small helper uses the Command Line Tools Python standard library for launchd property lists, file locking and Darwin renamex_np. The app and build remain on Bun.

@@ -216,6 +216,7 @@ test("preview, import, edit and undo a bulk deletion", async () => {
 	await page.getByText("3 notes", { exact: true }).waitFor();
 	await page.getByRole("link", { name: "Settings" }).click();
 	await page.getByLabel(/Desired retention/).selectOption("94");
+	await page.getByText("Anche 0.0.1", { exact: true }).waitFor();
 	await saveEvidence(page, "settings");
 	await page.reload();
 	await page.getByRole("link", { name: "Settings" }).click();
