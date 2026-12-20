@@ -6,12 +6,21 @@
  * the same way, whoever makes it.
  */
 import { type Database, openDatabase, schema } from "@anche/db";
-import { and, asc, count, eq, lt, lte, sql } from "drizzle-orm";
+import { and, asc, count, eq, lt, lte, ne, sql } from "drizzle-orm";
 import { Command, type CommandInput, type CommandResult, type Origin, type Rejection } from "./commands.ts";
 import { CardId, DeckId, NoteId, newCardId, newDeckId, newNoteId } from "./ids.ts";
 import { type Journal, startJournal, undoLatestChangeSet } from "./journal.ts";
 import { NoteContent, cardFaces } from "./note-content.ts";
-import { type Rating, type Schedule, endOfStudyDay, newSchedule, previewDueDates, reschedule } from "./scheduling.ts";
+import {
+	type Rating,
+	type Schedule,
+	endOfStudyDay,
+	newSchedule,
+	previewDueDates,
+	reschedule,
+	reviewHistory,
+	studyDayEnds,
+} from "./scheduling.ts";
 
 /** How many cards wait to be studied in the current study day, by kind. */
 export type DueCounts = {
@@ -37,6 +46,27 @@ export type CardView = { id: CardId; ordinal: number; question: string; answer: 
 
 export type NoteView = { id: NoteId; deckId: DeckId; content: NoteContent; cards: CardView[] };
 
+/** A reviewed card whose interval is at least this many days is mature. Matches Anki. */
+const MATURE_INTERVAL_DAYS = 21;
+const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
+const OVERVIEW_LIST_LENGTH = 6;
+
+/** What the page of one deck shows beyond the deck's summary. */
+export type DeckOverview = {
+	deck: DeckSummary;
+	/**
+	 * Every card of the deck, by how well it is known. A young or mature card
+	 * has been reviewed at least once; a mature card's interval is 21 days or more.
+	 */
+	maturity: { new: number; young: number; mature: number };
+	/** Cards of notes added in the last seven days. */
+	cardsAddedThisWeek: number;
+	/** The first card of each of the newest notes, newest first. At most six. */
+	recentlyAdded: (CardView & { addedAt: Date })[];
+	/** The cards the user has forgotten most often, worst first. At most six; cards never forgotten are left out. */
+	hardestCards: (CardView & { lapses: number })[];
+};
+
 export type UndoResult = { kind: "undone"; summary: string } | { kind: "nothingToUndo" };
 
 export type Anche = {
@@ -57,6 +87,14 @@ export type Anche = {
 	 * study only that deck.
 	 */
 	nextCard: (deckId?: DeckId) => StudyCard | null;
+	/** Statistics for the page of one deck, or null when the deck does not exist. */
+	deckOverview: (deckId: DeckId) => DeckOverview | null;
+	/**
+	 * How many reviewed cards fall due on each of the next `days` study days,
+	 * today first. Today includes overdue cards. New cards are not counted,
+	 * because nothing schedules them yet. Pass a deck to count only that deck.
+	 */
+	forecast: (options: { deckId?: DeckId; days: number }) => number[];
 	/** Releases the database file. The collection must not be used afterwards. */
 	close: () => void;
 };
@@ -311,6 +349,82 @@ export function openAnche(options: AncheOptions): Anche {
 				...face,
 				dueAfter: previewDueDates({ schedule, now: at }),
 			};
+		},
+
+		deckOverview(deckId) {
+			const deck = this.decks().find((candidate) => candidate.id === deckId);
+			if (deck === undefined) return null;
+
+			const weekAgo = new Date(now().getTime() - WEEK_MS);
+			const maturity = { new: 0, young: 0, mature: 0 };
+			let cardsAddedThisWeek = 0;
+			const lapsed: { cardId: CardId; lapses: number }[] = [];
+			const rows = database
+				.select({ card: schema.cards, addedAt: schema.notes.createdAt })
+				.from(schema.cards)
+				.innerJoin(schema.notes, eq(schema.notes.id, schema.cards.noteId))
+				.where(eq(schema.notes.deckId, deckId))
+				.all();
+			for (const { card, addedAt } of rows) {
+				if (addedAt >= weekAgo) cardsAddedThisWeek += 1;
+				if (card.status === "new") {
+					maturity.new += 1;
+					continue;
+				}
+				const history = reviewHistory({ dueAt: card.dueAt, status: card.status, memory: card.memory });
+				maturity[history.intervalDays >= MATURE_INTERVAL_DAYS ? "mature" : "young"] += 1;
+				if (history.lapses > 0) lapsed.push({ cardId: CardId.parse(card.id), lapses: history.lapses });
+			}
+
+			const notes = this.notes(deckId);
+			const cardsById = new Map(notes.flatMap((note) => note.cards).map((card) => [card.id, card]));
+			const addedAtByNote = new Map(rows.map(({ card, addedAt }) => [card.noteId, addedAt]));
+
+			return {
+				deck,
+				maturity,
+				cardsAddedThisWeek,
+				// `notes` lists oldest first, so the newest notes are at the end.
+				recentlyAdded: notes
+					.toReversed()
+					.slice(0, OVERVIEW_LIST_LENGTH)
+					.flatMap((note) => {
+						const card = note.cards[0];
+						const addedAt = addedAtByNote.get(note.id);
+						return card === undefined || addedAt === undefined ? [] : [{ ...card, addedAt }];
+					}),
+				hardestCards: lapsed
+					.toSorted((a, b) => b.lapses - a.lapses || a.cardId.localeCompare(b.cardId))
+					.slice(0, OVERVIEW_LIST_LENGTH)
+					.flatMap(({ cardId, lapses }) => {
+						const card = cardsById.get(cardId);
+						return card === undefined ? [] : [{ ...card, lapses }];
+					}),
+			};
+		},
+
+		forecast({ deckId, days }) {
+			const ends = studyDayEnds({ now: now(), days });
+			const lastEnd = ends.at(-1);
+			if (lastEnd === undefined) return [];
+			const dueDates = database
+				.select({ dueAt: schema.cards.dueAt })
+				.from(schema.cards)
+				.innerJoin(schema.notes, eq(schema.notes.id, schema.cards.noteId))
+				.where(
+					and(
+						ne(schema.cards.status, "new"),
+						lt(schema.cards.dueAt, lastEnd),
+						deckId === undefined ? undefined : eq(schema.notes.deckId, deckId),
+					),
+				)
+				.all();
+			const counts = ends.map(() => 0);
+			for (const { dueAt } of dueDates) {
+				const day = ends.findIndex((end) => dueAt < end);
+				if (counts[day] !== undefined) counts[day] += 1;
+			}
+			return counts;
 		},
 
 		close() {

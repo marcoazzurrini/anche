@@ -156,6 +156,39 @@ test("deck counts always match the notes and cards that the deck lists", () => {
 	);
 });
 
+test("a deck overview and the forecast always agree with the deck's counts", () => {
+	fc.assert(
+		fc.property(steps, (generatedSteps) => {
+			withCollection((collection) => {
+				const { anche } = collection;
+				for (const generated of generatedSteps) {
+					runStep(collection, generated);
+					let dueTodayInAllDecks = 0;
+					for (const deck of anche.decks()) {
+						const overview = anche.deckOverview(deck.id);
+						if (overview === null) throw new Error(`Deck ${deck.id} is listed but has no overview`);
+						const { maturity } = overview;
+						expect(overview.deck).toEqual(deck);
+						expect(maturity.new + maturity.young + maturity.mature).toBe(deck.cardCount);
+						expect(maturity.new).toBe(deck.due.new);
+						expect(overview.cardsAddedThisWeek).toBeLessThanOrEqual(deck.cardCount);
+						expect(overview.recentlyAdded).toHaveLength(Math.min(deck.noteCount, 6));
+						expect(overview.hardestCards.every((card) => card.lapses > 0)).toBe(true);
+
+						const forecast = anche.forecast({ deckId: deck.id, days: 30 });
+						expect(forecast[0]).toBe(deck.due.learning + deck.due.review);
+						expect(forecast.reduce((total, cards) => total + cards, 0)).toBeLessThanOrEqual(
+							maturity.young + maturity.mature,
+						);
+						dueTodayInAllDecks += deck.due.learning + deck.due.review;
+					}
+					expect(anche.forecast({ days: 30 })[0]).toBe(dueTodayInAllDecks);
+				}
+			});
+		}),
+	);
+});
+
 test("a card is offered exactly when some deck reports a card that can be studied now", () => {
 	fc.assert(
 		fc.property(steps, (generatedSteps) => {

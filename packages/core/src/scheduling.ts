@@ -42,6 +42,8 @@ const SavedMemory = z.looseObject({
 	dueAt: z.coerce.date(),
 	lastReviewAt: z.coerce.date().nullable(),
 	scheduleStatus: ScheduleStatus,
+	scheduledDays: z.number(),
+	lapses: z.number(),
 });
 
 function toSchedule(card: FsrsCard): Schedule {
@@ -81,4 +83,30 @@ export function endOfStudyDay(now: Date): Date {
 		end.setDate(end.getDate() + 1);
 	}
 	return end;
+}
+
+/** What the scheduler remembers about a card that statistics need. */
+export type ReviewHistory = {
+	/** The gap in days that the last review set before the next showing. 0 for a card never reviewed. */
+	intervalDays: number;
+	/** How many times the user forgot the card after having learned it. */
+	lapses: number;
+};
+
+export function reviewHistory(schedule: Schedule): ReviewHistory {
+	const { scheduledDays, lapses } = SavedMemory.parse(schedule.memory);
+	return { intervalDays: scheduledDays, lapses };
+}
+
+/**
+ * The ends of `days` consecutive study days, starting with the one that
+ * contains `now`. A card due before the first end is due today.
+ */
+export function studyDayEnds({ now, days }: { now: Date; days: number }): Date[] {
+	const first = endOfStudyDay(now);
+	return Array.from({ length: days }, (_unused, offset) => {
+		const end = new Date(first);
+		end.setDate(end.getDate() + offset);
+		return end;
+	});
 }

@@ -197,3 +197,122 @@ test("a rating outside the four grades is rejected", () => {
 	expect(result).toMatchObject({ kind: "rejected", reason: { kind: "invalidCommand" } });
 	expect(dueCounts(deckId)).toEqual({ new: 1, learning: 0, review: 0 });
 });
+
+test("the forecast counts reviewed cards on the study day they fall due, and never new cards", () => {
+	const deckId = createDeck("Spanish");
+	addBasicNote(deckId, "hola");
+	addBasicNote(deckId, "adiós");
+	addBasicNote(deckId, "gracias");
+	review(nextCard(), "again");
+	review(nextCard(), "good");
+
+	const forecast = anche.forecast({ days: 30 });
+
+	expect(forecast).toHaveLength(30);
+	expect(forecast.reduce((total, cards) => total + cards, 0)).toBe(2);
+	// The card answered "again" is in a learning step that ends today.
+	expect(forecast[0]).toBe(1);
+	expect(anche.forecast({ deckId: createDeck("Empty"), days: 30 })).toEqual(Array.from({ length: 30 }, () => 0));
+	expect(anche.forecast({ days: 0 })).toEqual([]);
+});
+
+test("a review that falls due moves to today in the forecast and stays there while overdue", () => {
+	const deckId = createDeck("Spanish");
+	addBasicNote(deckId, "hola");
+	review(nextCard(), "easy");
+	const dueDay = anche.forecast({ deckId, days: 365 }).findIndex((cards) => cards === 1);
+	expect(dueDay).toBeGreaterThan(0);
+
+	wait(dueDay * DAY);
+	expect(anche.forecast({ deckId, days: 365 })[0]).toBe(1);
+	expect(dueCounts(deckId)).toEqual({ new: 0, learning: 0, review: 1 });
+
+	wait(3 * DAY);
+	expect(anche.forecast({ deckId, days: 365 })[0]).toBe(1);
+});
+
+test("a deck overview sorts cards into new, young and mature", () => {
+	const deckId = createDeck("Spanish");
+	addBasicNote(deckId, "hola");
+	addBasicNote(deckId, "adiós");
+	addBasicNote(deckId, "gracias");
+	// "Good" on a new card sets an interval of a few days: reviewed, but not yet mature.
+	review(nextCard(), "good");
+	expect(anche.deckOverview(deckId)?.maturity).toEqual({ new: 2, young: 1, mature: 0 });
+
+	// "Easy" on the due review lengthens the interval past 21 days.
+	wait(10 * DAY);
+	const due = nextCard();
+	expect(due.question).toBe("hola");
+	review(due, "easy");
+
+	const overview = anche.deckOverview(deckId);
+	expect(overview?.maturity).toEqual({ new: 2, young: 0, mature: 1 });
+	expect(overview?.deck).toEqual(anche.decks()[0]);
+});
+
+test("a deck overview lists the newest notes first and counts the cards added this week", () => {
+	const deckId = createDeck("Spanish");
+	addBasicNote(deckId, "old");
+	wait(8 * DAY);
+	const addedSecond = new Date(clock);
+	addBasicNote(deckId, "newer");
+	wait(MINUTE);
+	addBasicNote(deckId, "newest");
+
+	const overview = anche.deckOverview(deckId);
+
+	expect(overview?.cardsAddedThisWeek).toBe(2);
+	expect(overview?.recentlyAdded.map((card) => card.question)).toEqual(["newest", "newer", "old"]);
+	expect(overview?.recentlyAdded[1]?.addedAt).toEqual(addedSecond);
+});
+
+test("a deck overview shows at most the six newest notes", () => {
+	const deckId = createDeck("Spanish");
+	for (let index = 1; index <= 8; index += 1) {
+		addBasicNote(deckId, `word ${index}`);
+		wait(MINUTE);
+	}
+
+	expect(anche.deckOverview(deckId)?.recentlyAdded.map((card) => card.question)).toEqual([
+		"word 8",
+		"word 7",
+		"word 6",
+		"word 5",
+		"word 4",
+		"word 3",
+	]);
+});
+
+test("a deck overview ranks forgotten cards by how often they were forgotten", () => {
+	const deckId = createDeck("Spanish");
+	addBasicNote(deckId, "never forgotten");
+	addBasicNote(deckId, "forgotten once");
+	addBasicNote(deckId, "forgotten twice");
+	const reviewEverythingDue = (rate: (card: StudyCard) => Rating) => {
+		for (let card = anche.nextCard(); card !== null; card = anche.nextCard()) review(card, rate(card));
+	};
+	/** Forgets the card on a later day, then learns it again the day after. */
+	const forget = (question: string) => {
+		wait(36_500 * DAY);
+		reviewEverythingDue((card) => (card.question === question ? "again" : "easy"));
+		wait(DAY);
+		reviewEverythingDue(() => "easy");
+	};
+	reviewEverythingDue(() => "easy");
+	forget("forgotten once");
+	forget("forgotten twice");
+	forget("forgotten twice");
+
+	expect(anche.deckOverview(deckId)?.hardestCards.map(({ question, lapses }) => ({ question, lapses }))).toEqual([
+		{ question: "forgotten twice", lapses: 2 },
+		{ question: "forgotten once", lapses: 1 },
+	]);
+});
+
+test("a deck that does not exist has no overview", () => {
+	const deckId = createDeck("Spanish");
+	anche.execute({ kind: "deleteDeck", deckId });
+
+	expect(anche.deckOverview(deckId)).toBeNull();
+});

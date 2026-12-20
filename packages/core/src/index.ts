@@ -3,6 +3,7 @@ export {
 	type Anche,
 	type AncheOptions,
 	type CardView,
+	type DeckOverview,
 	type DeckSummary,
 	type DueCounts,
 	type NoteView,
