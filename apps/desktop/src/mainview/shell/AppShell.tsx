@@ -3,7 +3,7 @@ import { tokens } from "@anche/ui/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
 import { Outlet } from "@tanstack/react-router";
 import { PanelRight } from "lucide-react";
-import { useEffect, useState } from "react";
+import { Activity, useEffect, useState } from "react";
 import { useUndo } from "../queries.ts";
 import { AgentPanel } from "./AgentPanel.tsx";
 import { NavPill } from "./NavPill.tsx";
@@ -52,7 +52,7 @@ function useUndoShortcut(): void {
 
 /** The frame around every page: the title bar with the navigation, the page, and the agent panel. */
 export function AppShell() {
-	// Closed at first: the agent does not work yet, and an open panel takes half of a small window.
+	// Preserve the draft and conversation when the panel is hidden.
 	const [agentPanelOpen, setAgentPanelOpen] = useState(false);
 	useUndoShortcut();
 
@@ -77,7 +77,9 @@ export function AppShell() {
 					<Outlet />
 				</main>
 			</div>
-			{agentPanelOpen ? <AgentPanel onClose={() => setAgentPanelOpen(false)} /> : null}
+			<Activity mode={agentPanelOpen ? "visible" : "hidden"}>
+				<AgentPanel onClose={() => setAgentPanelOpen(false)} />
+			</Activity>
 		</div>
 	);
 }

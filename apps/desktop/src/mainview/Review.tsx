@@ -1,0 +1,212 @@
+import type { Rating } from "@anche/core";
+import { Button } from "@anche/ui";
+import * as sx from "@stylexjs/stylex";
+import { useQuery } from "@tanstack/react-query";
+import { useParams, useNavigate } from "@tanstack/react-router";
+import { useEffect, useState } from "react";
+import { collection } from "./collection.ts";
+import { useDecks, useExecute, useNotes } from "./queries.ts";
+import { Page, styles as s } from "./workspace.tsx";
+import type { StudyCardMessage } from "../shared/rpc.ts";
+const grades: Rating[] = ["again", "hard", "good", "easy"];
+function interval(ms: number) {
+	const minutes = Math.max(1, Math.round(ms / 60000));
+	return minutes < 60
+		? minutes + " min"
+		: minutes < 1440
+			? Math.round(minutes / 60) + " h"
+			: Math.round(minutes / 1440) + " d";
+}
+export function Review() {
+	const { deckId } = useParams({ from: "/review/$deckId" });
+	const deck = useDecks().data?.find((d) => d.id === deckId);
+	const navigate = useNavigate();
+	const next = useQuery({
+		queryKey: ["collection", "review", deckId],
+		enabled: !!deck,
+		queryFn: () => collection.nextCard({ deckId: deck?.id ?? null }),
+		refetchInterval: (q) => (q.state.data === null ? 15000 : false),
+		gcTime: 0,
+	});
+	const exit = () => void navigate({ to: "/" });
+	return (
+		<Page
+			title="Review"
+			actions={
+				<div {...sx.props(s.row)}>
+					{deck?.name}
+					<Button onClick={exit}>End session</Button>
+				</div>
+			}
+		>
+			{next.isError ? (
+				"Could not load this card."
+			) : next.data === null ? (
+				<div {...sx.props(s.panel)}>
+					<h2>Session complete</h2>Nothing due right now. Learning cards may return later today.
+					<Button variant="primary" onClick={exit}>
+						Back to decks
+					</Button>
+				</div>
+			) : next.data ? (
+				<Question key={next.data.id} card={next.data} at={next.dataUpdatedAt} />
+			) : (
+				"Loading…"
+			)}
+		</Page>
+	);
+}
+function Question({ card, at }: { card: StudyCardMessage; at: number }) {
+	const execute = useExecute();
+	const [draft, setDraft] = useState("");
+	const [shown, show] = useState(false);
+	const [feedback, setFeedback] = useState("");
+	const [checking, check] = useState(false);
+	function rate(rating: Rating) {
+		if (shown && !execute.isPending) execute.mutate({ kind: "reviewCard", cardId: card.id, rating });
+	}
+	async function reveal() {
+		if (checking) return;
+		if (draft.trim()) {
+			check(true);
+			try {
+				setFeedback(await collection.grade({ cardId: card.id, deckId: card.deckId, answer: draft }));
+			} catch {
+				setFeedback("Grade yourself.");
+			}
+			check(false);
+		}
+		show(true);
+	}
+	useEffect(() => {
+		function key(e: KeyboardEvent) {
+			if (
+				e.metaKey ||
+				e.ctrlKey ||
+				e.altKey ||
+				e.target instanceof HTMLSelectElement ||
+				e.repeat ||
+				e.target instanceof HTMLTextAreaElement ||
+				e.target instanceof HTMLInputElement
+			)
+				return;
+			const rating = grades[Number(e.key) - 1];
+			if (shown && rating) rate(rating);
+			if (!shown && e.key === " ") {
+				e.preventDefault();
+				show(true);
+			}
+		}
+		document.addEventListener("keydown", key);
+		return () => document.removeEventListener("keydown", key);
+	});
+	return (
+		<>
+			<article {...sx.props(s.panel)}>
+				<div {...sx.props(s.muted)}>Question</div>
+				<h2 {...sx.props(s.question)}>{card.question}</h2>
+				{shown ? (
+					<>
+						<div {...sx.props(s.muted)}>Answer</div>
+						<div {...sx.props(s.copy)}>{card.answer}</div>
+						{draft && <div {...sx.props(s.copy)}>Your answer · {draft}</div>}
+						<div role="status">{feedback}</div>
+					</>
+				) : (
+					<>
+						<label>
+							Your answer
+							<textarea
+								{...sx.props(s.field)}
+								rows={5}
+								value={draft}
+								disabled={checking}
+								placeholder="Type what you remember, or reveal the answer."
+								onChange={(e) => setDraft(e.target.value)}
+								onKeyDown={(e) => {
+									if (e.metaKey && e.key === "Enter") void reveal();
+								}}
+							/>
+						</label>
+						<div {...sx.props(s.muted)}>
+							Check answer sends this card and your response to OpenRouter if configured. Reveal locally with Space.
+						</div>
+					</>
+				)}
+			</article>
+			{shown ? (
+				<div {...sx.props(s.grid)}>
+					{grades.map((g, i) => (
+						<Button
+							size="lg"
+							variant={g === "good" ? "primary" : "secondary"}
+							key={g}
+							keyHint={String(i + 1)}
+							disabled={execute.isPending}
+							onClick={() => rate(g)}
+						>
+							{g.charAt(0).toUpperCase() + g.slice(1) + " · " + interval(card.dueAfter[g] - at)}
+						</Button>
+					))}
+				</div>
+			) : (
+				<div {...sx.props(s.spread)}>
+					<Button onClick={() => show(true)} keyHint="Space">
+						{checking ? "Skip grading" : "Show answer"}
+					</Button>
+					<Button
+						size="lg"
+						variant="primary"
+						disabled={!draft.trim() || checking}
+						onClick={() => void reveal()}
+						keyHint="⌘↵"
+					>
+						{checking ? "Grading…" : "Check answer"}
+					</Button>
+				</div>
+			)}
+			{(execute.isError || execute.data?.kind === "rejected") && <p role="alert">Could not save your rating.</p>}
+		</>
+	);
+}
+
+/** One pass through a deck without moving its scheduled reviews. */
+export function Practice() {
+	const { deckId } = useParams({ from: "/practice/$deckId" });
+	const notes = useNotes(deckId);
+	const [index, advance] = useState(0);
+	const cards = notes.data?.flatMap((n) => n.cards) ?? [];
+	const card = cards[index];
+	const [revealed, reveal] = useState(false);
+	const navigate = useNavigate();
+	return (
+		<Page title="Study ahead" actions={<Button onClick={() => void navigate({ to: "/" })}>Back to decks</Button>}>
+			<div {...sx.props(s.muted)}>Practice leaves your review schedule unchanged.</div>
+			{notes.isPending ? (
+				"Loading…"
+			) : card ? (
+				<article {...sx.props(s.panel)}>
+					{index + 1} of {cards.length}
+					<h2 {...sx.props(s.question)}>{card.question}</h2>
+					{revealed ? (
+						<>
+							<div {...sx.props(s.copy)}>{card.answer}</div>
+							<Button
+								onClick={() => {
+									advance(index + 1);
+									reveal(false);
+								}}
+							>
+								Next card
+							</Button>
+						</>
+					) : (
+						<Button onClick={() => reveal(true)}>Show answer</Button>
+					)}
+				</article>
+			) : (
+				"Practice complete"
+			)}
+		</Page>
+	);
+}

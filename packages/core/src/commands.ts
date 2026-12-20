@@ -19,6 +19,8 @@ export const Command = z.discriminatedUnion("kind", [
 	z.object({ kind: z.literal("renameDeck"), deckId: DeckId, name: DeckName }),
 	/** Deletes the deck with all its notes and cards. */
 	z.object({ kind: z.literal("deleteDeck"), deckId: DeckId }),
+	z.object({ kind: z.literal("addNotes"), deckId: DeckId, notes: z.array(NoteContent).min(1).max(10000) }),
+	z.object({ kind: z.literal("deleteNotes"), ids: z.array(NoteId).min(1) }),
 	z.object({ kind: z.literal("addNote"), deckId: DeckId, content: NoteContent }),
 	/** Replaces the note content. Cards whose ordinal survives the edit keep their identity. */
 	z.object({ kind: z.literal("editNote"), noteId: NoteId, content: NoteContent }),

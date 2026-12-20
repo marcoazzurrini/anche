@@ -28,9 +28,14 @@ export type DeckOverviewMessage = Omit<DeckOverview, "recentlyAdded"> & {
 	recentlyAdded: (CardView & { addedAt: number })[];
 };
 
+export type Reply = { message: string; cards: { front: string; back: string }[] };
 export type AncheRPC = {
 	bun: RPCSchema<{
 		requests: {
+			reviews: { params: Record<string, never>; response: { at: number; rating: Rating }[] };
+			retention: { params: { percent?: number }; response: number };
+			ask: { params: { prompt: string }; response: Reply };
+			grade: { params: { cardId: string; answer: string; deckId: string }; response: string };
 			decks: { params: Record<string, never>; response: DeckSummary[] };
 			/** Empty when the deck does not exist. */
 			notes: { params: { deckId: string }; response: NoteView[] };

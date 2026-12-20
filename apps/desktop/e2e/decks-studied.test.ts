@@ -54,7 +54,7 @@ test("the arrow keys move the selection, and a deck with nothing due cannot be s
 	expect(await page.getByRole("heading", { name: "4 reviews due today" }).count()).toBe(1);
 });
 
-test("Enter starts the selected deck, which for now leads to the review placeholder", async () => {
+test("Enter starts the selected deck", async () => {
 	const { page } = app;
 	await page.keyboard.press("ArrowUp");
 	await page.keyboard.press("Enter");

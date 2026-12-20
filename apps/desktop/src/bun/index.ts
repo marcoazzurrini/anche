@@ -1,4 +1,6 @@
-import { mkdirSync } from "node:fs";
+import { monitor } from "./monitor.ts";
+import { ask, grade } from "./models.ts";
+import { mkdirSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { DeckId, openAnche } from "@anche/core";
 import { BrowserView, BrowserWindow, Utils } from "electrobun/main";
@@ -18,9 +20,30 @@ if (seedFile !== undefined) {
 
 const anche = openAnche({ path: collectionPath });
 
+const observe = monitor(dataDirectory);
+const preferences = join(dataDirectory, "retention");
+let percent = existsSync(preferences) ? Number(readFileSync(preferences, "utf8")) : 90;
+if (!Number.isInteger(percent) || percent < 80 || percent > 97) percent = 90;
+await anche.setRetention(percent);
 const rpc = BrowserView.defineRPC<AncheRPC>({
 	handlers: {
 		requests: {
+			reviews: () => anche.reviews(),
+			retention: async (input) => {
+				if (input.percent !== undefined) {
+					await anche.setRetention(input.percent);
+					percent = input.percent;
+					writeFileSync(preferences, String(percent));
+				}
+				return percent;
+			},
+			ask: ({ prompt }) => observe("agent", () => ask(prompt)),
+			grade: ({ cardId, answer, deckId }) => {
+				const card = anche.nextCard(DeckId.parse(deckId));
+				return card?.id === cardId
+					? observe("grade", () => grade(card.question, card.answer, answer))
+					: "Card changed. Grade yourself.";
+			},
 			decks: () => anche.decks(),
 			notes: ({ deckId }) => anche.notes(DeckId.parse(deckId)),
 			deckOverview: ({ deckId }) => {
@@ -42,8 +65,8 @@ const rpc = BrowserView.defineRPC<AncheRPC>({
 					dueAfter: { again: again.getTime(), hard: hard.getTime(), good: good.getTime(), easy: easy.getTime() },
 				};
 			},
-			execute: (command) => anche.execute(command),
-			undo: () => anche.undo(),
+			execute: (command) => observe("command", () => anche.execute(command)),
+			undo: () => observe("undo", () => anche.undo()),
 		},
 		messages: {},
 	},

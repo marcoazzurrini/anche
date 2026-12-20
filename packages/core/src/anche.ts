@@ -12,10 +12,11 @@ import { CardId, DeckId, NoteId, newCardId, newDeckId, newNoteId } from "./ids.t
 import { type Journal, startJournal, undoLatestChangeSet } from "./journal.ts";
 import { NoteContent, cardFaces } from "./note-content.ts";
 import {
-	type Rating,
+	Rating,
 	type Schedule,
 	endOfStudyDay,
 	newSchedule,
+	makeScheduler,
 	previewDueDates,
 	reschedule,
 	reviewHistory,
@@ -70,6 +71,9 @@ export type DeckOverview = {
 export type UndoResult = { kind: "undone"; summary: string } | { kind: "nothingToUndo" };
 
 export type Anche = {
+	setRetention: (percent: number) => Promise<void>;
+	reviews: () => { at: number; rating: Rating }[];
+
 	/**
 	 * Validates and applies one command. An applied command is one undo step.
 	 * A rejected command changes nothing.
@@ -108,7 +112,12 @@ export type AncheOptions = {
 
 type Applied = Extract<CommandResult, { kind: "applied" }>;
 type Outcome = Applied | Rejection;
-type Context = { database: Database; journal: Journal; now: Date };
+type Context = {
+	database: Database;
+	journal: Journal;
+	engine: Awaited<ReturnType<typeof makeScheduler>> | undefined;
+	now: Date;
+};
 
 function isRejection(outcome: Outcome): outcome is Rejection {
 	return outcome.kind !== "applied";
@@ -123,12 +132,22 @@ function findNote(database: Database, noteId: NoteId) {
 }
 
 function cardsOfNote(database: Database, noteId: string) {
-	return database.select().from(schema.cards).where(eq(schema.cards.noteId, noteId)).orderBy(asc(schema.cards.ordinal)).all();
+	return database
+		.select()
+		.from(schema.cards)
+		.where(eq(schema.cards.noteId, noteId))
+		.orderBy(asc(schema.cards.ordinal))
+		.all();
 }
 
 function insertCard({ database, journal, now }: Context, card: { noteId: NoteId; ordinal: number }): void {
 	const id = newCardId();
-	journal.track("cards", id, () => database.insert(schema.cards).values({ id, ...card, ...newSchedule(now) }).run());
+	journal.track("cards", id, () =>
+		database
+			.insert(schema.cards)
+			.values({ id, ...card, ...newSchedule(now) })
+			.run(),
+	);
 }
 
 /** Selects the cards that can be studied at `now`: every new card, and learning and review cards that are due. */
@@ -158,6 +177,17 @@ function apply(context: Context, command: Command): Outcome {
 	const { database, journal, now } = context;
 
 	switch (command.kind) {
+		case "addNotes": {
+			if (!findDeck(database, command.deckId)) return { kind: "deckNotFound", deckId: command.deckId };
+			for (const content of command.notes) apply(context, { kind: "addNote", deckId: command.deckId, content });
+			return { kind: "applied", summary: `Add ${command.notes.length} notes`, created: null };
+		}
+		case "deleteNotes": {
+			const ids = new Set(command.ids);
+			for (const noteId of ids) if (!findNote(database, noteId)) return { kind: "noteNotFound", noteId };
+			for (const id of ids) deleteNoteWithCards(context, id);
+			return { kind: "applied", summary: `Delete ${ids.size} notes`, created: null };
+		}
 		case "createDeck": {
 			const id = newDeckId();
 			journal.track("decks", id, () =>
@@ -176,7 +206,11 @@ function apply(context: Context, command: Command): Outcome {
 		case "deleteDeck": {
 			const deck = findDeck(database, command.deckId);
 			if (deck === undefined) return { kind: "deckNotFound", deckId: command.deckId };
-			const notes = database.select({ id: schema.notes.id }).from(schema.notes).where(eq(schema.notes.deckId, deck.id)).all();
+			const notes = database
+				.select({ id: schema.notes.id })
+				.from(schema.notes)
+				.where(eq(schema.notes.deckId, deck.id))
+				.all();
 			for (const note of notes) {
 				deleteNoteWithCards(context, note.id);
 			}
@@ -229,7 +263,7 @@ function apply(context: Context, command: Command): Outcome {
 			const card = database.select().from(schema.cards).where(eq(schema.cards.id, command.cardId)).get();
 			if (card === undefined) return { kind: "cardNotFound", cardId: command.cardId };
 			const schedule: Schedule = { dueAt: card.dueAt, status: card.status, memory: card.memory };
-			const next = reschedule({ schedule, rating: command.rating, now });
+			const next = reschedule({ schedule, rating: command.rating, now }, context.engine);
 			journal.track("cards", card.id, () =>
 				database.update(schema.cards).set(next).where(eq(schema.cards.id, card.id)).run(),
 			);
@@ -245,9 +279,25 @@ function apply(context: Context, command: Command): Outcome {
 /** Opens the collection stored at `options.path`, creating it when it does not exist. */
 export function openAnche(options: AncheOptions): Anche {
 	const database = openDatabase(options.path);
+	let engine: Context["engine"];
 	const now = options.now ?? (() => new Date());
 
 	return {
+		async setRetention(percent) {
+			engine = await makeScheduler(percent);
+		},
+		reviews() {
+			const changes = schema.changeSets;
+			return database
+				.select({ at: changes.createdAt, summary: changes.summary })
+				.from(changes)
+				.where(sql`${changes.undoneAt} is null and ${changes.summary} like 'Review card as %'`)
+				.all()
+				.flatMap((row) => {
+					const rating = Rating.safeParse(row.summary.slice("Review card as ".length));
+					return rating.success ? [{ at: row.at.getTime(), rating: rating.data }] : [];
+				});
+		},
 		execute(input, { origin = "user" } = {}) {
 			const parsed = Command.safeParse(input);
 			if (!parsed.success) {
@@ -256,7 +306,7 @@ export function openAnche(options: AncheOptions): Anche {
 
 			const outcome = database.transaction((): Outcome => {
 				const journal = startJournal(database);
-				const result = apply({ database, journal, now: now() }, parsed.data);
+				const result = apply({ database, journal, engine, now: now() }, parsed.data);
 				if (!isRejection(result)) {
 					journal.save({ origin, summary: result.summary, now: now() });
 				}
@@ -337,7 +387,9 @@ export function openAnche(options: AncheOptions): Anche {
 				.get();
 			if (row === undefined) return null;
 
-			const face = cardFaces(NoteContent.parse(row.note.content)).find((candidate) => candidate.ordinal === row.card.ordinal);
+			const face = cardFaces(NoteContent.parse(row.note.content)).find(
+				(candidate) => candidate.ordinal === row.card.ordinal,
+			);
 			if (face === undefined) {
 				throw new Error(`Card ${row.card.id} has no matching deletion in note ${row.note.id}`);
 			}
@@ -347,7 +399,7 @@ export function openAnche(options: AncheOptions): Anche {
 				noteId: NoteId.parse(row.note.id),
 				deckId: DeckId.parse(row.note.deckId),
 				...face,
-				dueAfter: previewDueDates({ schedule, now: at }),
+				dueAfter: previewDueDates({ schedule, now: at }, engine),
 			};
 		},
 

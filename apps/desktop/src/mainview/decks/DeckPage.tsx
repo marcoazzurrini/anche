@@ -13,7 +13,14 @@ import { ForecastChart } from "./ForecastChart.tsx";
 import { usePageKey } from "./usePageKey.ts";
 
 const styles = stylex.create({
-	body: { display: "flex", flexDirection: "column", alignItems: "center", flexGrow: 1, minHeight: 0, padding: "8px 48px 28px" },
+	body: {
+		display: "flex",
+		flexDirection: "column",
+		alignItems: "center",
+		flexGrow: 1,
+		minHeight: 0,
+		padding: "8px 48px 28px",
+	},
 	main: {
 		display: "flex",
 		flexDirection: "column",
@@ -69,7 +76,16 @@ const styles = stylex.create({
 	tiles: { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 24 },
 	columns: { display: "flex", flexWrap: "wrap", flexGrow: 1, gap: 32 },
 	wide: { display: "flex", flexDirection: "column", flexGrow: 1, flexShrink: 1, flexBasis: 480, minWidth: 0, gap: 32 },
-	narrow: { display: "flex", flexDirection: "column", flexGrow: 1, flexShrink: 1, flexBasis: 420, maxWidth: 720, minWidth: 0, gap: 32 },
+	narrow: {
+		display: "flex",
+		flexDirection: "column",
+		flexGrow: 1,
+		flexShrink: 1,
+		flexBasis: 420,
+		maxWidth: 720,
+		minWidth: 0,
+		gap: 32,
+	},
 	card: {
 		display: "flex",
 		flexDirection: "column",
@@ -110,23 +126,50 @@ const styles = stylex.create({
 		borderTopStyle: "solid",
 		borderTopColor: tokens.line,
 	},
-	question: { flexShrink: 0, width: "clamp(120px, 30%, 220px)", overflow: "hidden", textOverflow: "ellipsis", color: tokens.text1 },
+	question: {
+		flexShrink: 0,
+		width: "clamp(120px, 30%, 220px)",
+		overflow: "hidden",
+		textOverflow: "ellipsis",
+		color: tokens.text1,
+	},
 	answer: { flexGrow: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", color: tokens.text2 },
 	trail: { flexShrink: 0, color: tokens.text3 },
 	nothing: { margin: 0, color: tokens.text2 },
 	legend: { display: "flex", alignItems: "center", flexWrap: "wrap", gap: 16, color: tokens.text2 },
 	legendKey: { display: "flex", alignItems: "center", gap: 6 },
 	dot: { width: 8, height: 8, borderRadius: tokens.rFull },
-	maturityBar: { display: "flex", gap: 2, height: 16, borderRadius: tokens.rFull, overflow: "hidden", backgroundColor: tokens.bgMuted },
+	maturityBar: {
+		display: "flex",
+		gap: 2,
+		height: 16,
+		borderRadius: tokens.rFull,
+		overflow: "hidden",
+		backgroundColor: tokens.bgMuted,
+	},
 	share: (cards: number) => ({ flexGrow: cards, flexBasis: 0 }),
 	mature: { backgroundColor: tokens.stateReview },
 	young: { backgroundColor: tokens.stateReview, opacity: 0.4 },
 	youngDot: { backgroundColor: tokens.successLine },
 	new: { backgroundColor: tokens.stateNew },
-	missing: { display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", flexGrow: 1, gap: 8, textAlign: "center" },
+	missing: {
+		display: "flex",
+		flexDirection: "column",
+		alignItems: "center",
+		justifyContent: "center",
+		flexGrow: 1,
+		gap: 8,
+		textAlign: "center",
+	},
 });
 
-type CardSectionProps = { title: string; aside?: ReactNode; spacing: "loose" | "tight"; grow?: boolean; children: ReactNode };
+type CardSectionProps = {
+	title: string;
+	aside?: ReactNode;
+	spacing: "loose" | "tight";
+	grow?: boolean;
+	children: ReactNode;
+};
 
 function CardSection({ title, aside, spacing, grow = false, children }: CardSectionProps) {
 	return (
@@ -149,7 +192,9 @@ function CardRows({ cards, empty }: { cards: (CardView & { trail?: string })[]; 
 				<li key={card.id} {...stylex.props(styles.row)}>
 					<span {...stylex.props(text.labelStrong, text.noWrap, styles.question)}>{card.question}</span>
 					<span {...stylex.props(text.small, text.noWrap, styles.answer)}>{card.answer}</span>
-					{card.trail === undefined ? null : <span {...stylex.props(text.caption, text.noWrap, styles.trail)}>{card.trail}</span>}
+					{card.trail === undefined ? null : (
+						<span {...stylex.props(text.caption, text.noWrap, styles.trail)}>{card.trail}</span>
+					)}
 				</li>
 			))}
 		</ul>
@@ -178,7 +223,9 @@ function Maturity({ maturity }: { maturity: DeckOverviewMessage["maturity"] }) {
 			}
 		>
 			<div aria-hidden="true" {...stylex.props(styles.maturityBar)}>
-				{parts.map((part) => (part.cards === 0 ? null : <span key={part.key} {...stylex.props(part.bar, styles.share(part.cards))} />))}
+				{parts.map((part) =>
+					part.cards === 0 ? null : <span key={part.key} {...stylex.props(part.bar, styles.share(part.cards))} />,
+				)}
 			</div>
 		</CardSection>
 	);
@@ -196,7 +243,11 @@ function Overview({ overview, asOf, onShowCards }: OverviewProps) {
 	return (
 		<div {...stylex.props(styles.panel)}>
 			<div {...stylex.props(styles.tiles)}>
-				<StatTile label="Total cards" value={formatCount(deck.cardCount)} note={`${formatCount(overview.cardsAddedThisWeek)} added this week`} />
+				<StatTile
+					label="Total cards"
+					value={formatCount(deck.cardCount)}
+					note={`${formatCount(overview.cardsAddedThisWeek)} added this week`}
+				/>
 				<StatTile label="Mature" value={formatCount(maturity.mature)} note="interval of 21 days or more" />
 				<StatTile label="Young" value={formatCount(maturity.young)} note="interval under 21 days" />
 				<StatTile label="New" value={formatCount(maturity.new)} />
@@ -269,7 +320,10 @@ function Deck({ overview, asOf }: { overview: DeckOverviewMessage; asOf: number 
 	function study() {
 		if (dueCards > 0) void navigate({ to: "/review/$deckId", params: { deckId: deck.id } });
 	}
-	const addCard = () => void navigate({ to: "/add" });
+	const addCard = () => {
+		sessionStorage.setItem("deck", deck.id);
+		void navigate({ to: "/add" });
+	};
 	usePageKey("Enter", study);
 	usePageKey("n", addCard);
 
@@ -321,13 +375,13 @@ function Deck({ overview, asOf }: { overview: DeckOverviewMessage; asOf: number 
 				</div>
 				<Tabs
 					value={tab}
-					onValueChange={setTab}
+					onValueChange={(value) => (value === "options" ? void navigate({ to: "/settings" }) : setTab(value))}
 					listStyle={styles.tabList}
 					items={[
 						{ value: "overview", label: "Overview" },
 						{ value: "cards", label: "Cards", count: formatCount(deck.cardCount) },
-						// Deck options belong to the scheduling settings, which are not built yet.
-						{ value: "options", label: "Options", disabled: true },
+
+						{ value: "options", label: "Options" },
 					]}
 				>
 					<TabPanel value="overview">

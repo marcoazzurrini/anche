@@ -197,3 +197,11 @@
 - Why: Screens with due, learned and forgotten cards need weeks of history. The test names a JSON file in `ANCHE_SEED_FILE`; the main process applies it at startup through `Anche.execute` with a clock set in the past, so seeded data is what real use would store. Screenshots are taken at the size of the designed window so they can be compared with penna.
 - Rejected: Writing rows to the database from the test, which bypasses core. Driving weeks of reviews through the window, which is slow and needs the Review screen.
 - Rests on: `apps/desktop/src/bun/seed.ts`; `apps/desktop/e2e/app.ts`, `launchApp`.
+
+## Desktop study and editing
+
+The grade buttons always leave scheduling to the user. OpenRouter gives advice only on explicit Check answer. Claude receives the conversation with built-in tools disabled. The user chooses where to add proposed cards and confirms the batch. Neither provider is needed for local review.
+
+The initial statistics read active review entries in the undo journal. Keep the review summary prefix stable until a dedicated history migration replaces that projection. The retention target changes future FSRS calculations without rewriting existing due dates.
+
+Local operation logs contain timing and completion only. One previous file is retained after rotation. No remote telemetry is enabled.

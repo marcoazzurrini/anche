@@ -86,6 +86,7 @@ function dueTotal(deck: DeckSummary): number {
 
 /** The first screen of a new collection: what a deck is, and the ways to get one. */
 function FirstRun({ onCreate }: { onCreate: () => void }) {
+	const navigate = useNavigate();
 	usePageKey("Enter", onCreate);
 	return (
 		<div {...stylex.props(styles.centre)}>
@@ -98,15 +99,17 @@ function FirstRun({ onCreate }: { onCreate: () => void }) {
 					<Button variant="primary" size="lg" lead={Plus} keyHint="↵" onClick={onCreate}>
 						Create deck
 					</Button>
-					{/* Import and shared decks are not built yet. */}
-					<Button size="lg" lead={Upload} disabled>
+
+					<Button size="lg" lead={Upload} onClick={() => void navigate({ to: "/import" })}>
 						Import file
 					</Button>
-					<Button variant="ghost" size="lg" lead={Download} disabled>
+					<Button variant="ghost" size="lg" lead={Download} onClick={() => void navigate({ to: "/starters" })}>
 						Get decks
 					</Button>
 				</div>
-				<p {...stylex.props(text.small, styles.emptyNote)}>Anki packages and CSV files import with their schedule intact.</p>
+				<p {...stylex.props(text.small, styles.emptyNote)}>
+					Preview two-column CSV, TSV or text files before adding cards.
+				</p>
 			</div>
 		</div>
 	);
@@ -161,13 +164,24 @@ function DeckList({ decks, selectedDeckId, onSelect }: DeckListProps) {
 			/>
 			<div {...stylex.props(styles.actions)}>
 				{somethingDue ? (
-					<Button variant="primary" size="lg" lead={Play} keyHint="↵" disabled={!canStudy} onClick={() => study(selected)}>
+					<Button
+						variant="primary"
+						size="lg"
+						lead={Play}
+						keyHint="↵"
+						disabled={!canStudy}
+						onClick={() => study(selected)}
+					>
 						{selected === null ? "Study" : `Study ${selected.name}`}
 					</Button>
 				) : (
 					<>
-						{/* Studying ahead of the schedule is not built yet. */}
-						<Button size="lg" lead={FastForward} disabled>
+						<Button
+							size="lg"
+							lead={FastForward}
+							disabled={!selected?.cardCount}
+							onClick={() => selected && void navigate({ to: "/practice/$deckId", params: { deckId: selected.id } })}
+						>
 							Study ahead
 						</Button>
 						<Button variant="ghost" size="lg" lead={Plus} onClick={() => void navigate({ to: "/add" })}>
@@ -185,12 +199,15 @@ function DeckList({ decks, selectedDeckId, onSelect }: DeckListProps) {
  * first deck.
  */
 export function DecksPage() {
+	const navigate = useNavigate();
 	const decks = useDecks();
 	const [creating, setCreating] = useState(false);
 	const [chosenDeckId, setChosenDeckId] = useState<string | null>(null);
 
 	if (decks.data === undefined) {
-		return decks.isError ? <p {...stylex.props(text.body, styles.lead, styles.body)}>The decks could not be loaded.</p> : null;
+		return decks.isError ? (
+			<p {...stylex.props(text.body, styles.lead, styles.body)}>The decks could not be loaded.</p>
+		) : null;
 	}
 
 	// Until the user picks a deck, the first one with cards due is selected.
@@ -208,20 +225,23 @@ export function DecksPage() {
 				<>
 					<DeckList decks={decks.data} selectedDeckId={selectedDeckId} onSelect={setChosenDeckId} />
 					<div {...stylex.props(styles.bottom)}>
-						{/* Shared decks and import are not built yet. */}
-						<Button variant="ghost" lead={Download} disabled>
+						<Button variant="ghost" lead={Download} onClick={() => void navigate({ to: "/starters" })}>
 							Get decks
 						</Button>
 						<Button variant="ghost" lead={Plus} onClick={() => setCreating(true)}>
 							Create deck
 						</Button>
-						<Button variant="ghost" lead={Upload} disabled>
+						<Button variant="ghost" lead={Upload} onClick={() => void navigate({ to: "/import" })}>
 							Import file
 						</Button>
 					</div>
 				</>
 			)}
-			<DeckNameDialog intent={creating ? { kind: "create" } : null} onClose={() => setCreating(false)} onDone={setChosenDeckId} />
+			<DeckNameDialog
+				intent={creating ? { kind: "create" } : null}
+				onClose={() => setCreating(false)}
+				onDone={setChosenDeckId}
+			/>
 		</div>
 	);
 }

@@ -35,6 +35,12 @@ const FSRS_GRADE = {
 // Fuzz adds randomness to intervals. It is off so that a review always gives the same result.
 const scheduler = await DefaultScheduler({ enableFuzz: false });
 
+export function makeScheduler(percent: number) {
+	return DefaultScheduler({
+		enableFuzz: false,
+		desiredRetention: z.number().int().min(80).max(97).parse(percent) / 100,
+	});
+}
 type FsrsCard = ReturnType<typeof scheduler.newCard>;
 
 /** The saved memory state. JSON turns dates into text, so they are parsed back here. */
@@ -61,14 +67,20 @@ export function newSchedule(now: Date): Schedule {
 }
 
 /** The schedule after the user reviews the card at `now` with `rating`. */
-export function reschedule({ schedule, rating, now }: { schedule: Schedule; rating: Rating; now: Date }): Schedule {
-	return toSchedule(scheduler.review({ card: toFsrsCard(schedule), grade: FSRS_GRADE[rating], now }).card);
+export function reschedule(
+	{ schedule, rating, now }: { schedule: Schedule; rating: Rating; now: Date },
+	engine = scheduler,
+): Schedule {
+	return toSchedule(engine.review({ card: toFsrsCard(schedule), grade: FSRS_GRADE[rating], now }).card);
 }
 
 /** When the card would be due next for each possible rating, without changing anything. */
-export function previewDueDates({ schedule, now }: { schedule: Schedule; now: Date }): Record<Rating, Date> {
+export function previewDueDates(
+	{ schedule, now }: { schedule: Schedule; now: Date },
+	engine = scheduler,
+): Record<Rating, Date> {
 	const card = toFsrsCard(schedule);
-	const dueAfter = (rating: Rating) => scheduler.review({ card, grade: FSRS_GRADE[rating], now }).card.dueAt;
+	const dueAfter = (rating: Rating) => engine.review({ card, grade: FSRS_GRADE[rating], now }).card.dueAt;
 	return { again: dueAfter("again"), hard: dueAfter("hard"), good: dueAfter("good"), easy: dueAfter("easy") };
 }
 
