@@ -24,6 +24,14 @@
 					"**/*.css"
 				]
 			}
+		],
+		"no-underscore-dangle": [
+			"error",
+			{
+				"allow": [
+					"_exhaustive"
+				]
+			}
 		]
 	},
 	"ignorePatterns": [

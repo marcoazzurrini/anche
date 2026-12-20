@@ -1,0 +1,19 @@
+{
+	"name": "@anche/core",
+	"private": true,
+	"type": "module",
+	"exports": {
+		".": "./src/index.ts"
+	},
+	"scripts": {
+		"typecheck": "tsc --noEmit"
+	},
+	"dependencies": {
+		"@anche/db": "workspace:*",
+		"drizzle-orm": "^0.45.4",
+		"zod": "^4.6.7"
+	},
+	"devDependencies": {
+		"fast-check": "^5.0.1"
+	}
+}
