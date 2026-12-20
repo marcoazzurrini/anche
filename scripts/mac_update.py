@@ -59,9 +59,17 @@ def publish(bundle, sha):
     for entry in ("bun/index.js", "views/mainview/index.html"):
         if not (bundle / "Contents/Resources/app" / entry).is_file():
             raise ValueError("Incomplete app resources")
+    # Electrobun supplies CFBundleVersion but omits the display version.
+    path = bundle / "Contents/Info.plist"
+    metadata = plistlib.loads(path.read_bytes())
+    metadata.update(CFBundleDisplayName="Anche", CFBundleShortVersionString=info["version"])
+    path.write_bytes(plistlib.dumps(metadata))
     (bundle / MARK).write_text(sha + "\n")
     if running():
-        print("Anche is open. Deferring until the next check.")
+        pending = ROOT / "pending"
+        if bundle != pending:
+            bundle.rename(pending)
+        print("Anche is open. Staged", sha)
         return
     if revision(APP):
         previous = ROOT / "previous"
@@ -72,18 +80,29 @@ def publish(bundle, sha):
     else:
         bundle.rename(APP)
     print("Installed", sha)
+    refresh_registration()
+
+
+def refresh_registration():
+    helper = Path("/System/Library/Frameworks/CoreServices.framework/Frameworks/"
+                  "LaunchServices.framework/Support/lsregister")
+    if helper.exists():
+        subprocess.run([helper, "-f", APP], check=False)
+    subprocess.run(["/usr/bin/mdimport", APP], check=False)
 
 
 def update():
     current = revision(APP)
+    pending = ROOT / "pending"
+    ready = revision(pending)
+    if ready:
+        publish(pending, ready)
+        return
     remote = output(*GIT, "ls-remote", "--exit-code", REPO, "refs/heads/main").split()[0]
     if remote == current:
         print("Current", current)
         return
-    if running():
-        print("Anche is open. Update deferred.")
-        return
-    with tempfile.TemporaryDirectory(dir=ROOT) as folder:
+    with tempfile.TemporaryDirectory(dir=ROOT, suffix=".noindex") as folder:
         source = Path(folder) / "source"
         output(*GIT, "clone", "--single-branch", "--branch", "main", REPO, source)
         sha = output(*GIT, "rev-parse", "HEAD", cwd=source)
@@ -106,9 +125,10 @@ def register():
     unload()
     shutil.copyfile(__file__, helper)
     PLIST.parent.mkdir(exist_ok=True, parents=True)
-    job = dict(Label=LABEL, ProgramArguments=["/usr/bin/python3", str(helper), "update"],
-               EnvironmentVariables={"PATH": path}, StartInterval=900, RunAtLoad=True,
-               ProcessType="Background", LowPriorityIO=True)
+    job = dict(Label=LABEL, ProgramArguments=["/usr/bin/python3", str(helper), "tick"],
+               EnvironmentVariables={"PATH": path}, StartInterval=60, RunAtLoad=True,
+               ProcessType="Standard", LowPriorityIO=True)
+    (ROOT / "checked").unlink(missing_ok=True)
     PLIST.write_bytes(plistlib.dumps(job))
     subprocess.run(["launchctl", "bootstrap", DOMAIN, PLIST], check=True)
 
@@ -131,14 +151,23 @@ def main(action):
             raise RuntimeError("Quit Anche and check that a previous build exists")
         unload()
         swap(previous, APP)
+        refresh_registration()
         print("Restored", revision(APP), "and disabled automatic updates")
         return
     if action == "install":
         register()
-    elif action == "update":
+    elif action in ("update", "tick"):
         os.environ["GIT_TERMINAL_PROMPT"] = "0"
         with (ROOT / "lock").open("a") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            checked = ROOT / "checked"
+            if action == "tick":
+                if (ROOT / "pending").exists():
+                    if running():
+                        return
+                elif checked.exists() and 0 <= time.time() - checked.stat().st_mtime < 900:
+                    return
+            checked.touch()
             log = ROOT / "update.log"
             if log.exists() and log.stat().st_size > 1_000_000:
                 log.replace(ROOT / "update.previous.log")
