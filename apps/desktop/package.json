@@ -1,0 +1,27 @@
+{
+	"name": "@anche/desktop",
+	"private": true,
+	"type": "module",
+	"scripts": {
+		"prepare:devkit": "electrobun prepare",
+		"dev": "electrobun prepare && vite build && electrobun dev",
+		"build": "electrobun prepare && vite build && electrobun build --env=stable",
+		"typecheck": "electrobun prepare && tsc --noEmit",
+		"e2e": "electrobun prepare && vite build && bun test ./e2e"
+	},
+	"dependencies": {
+		"@anche/ui": "workspace:*",
+		"@stylexjs/stylex": "^0.19.2",
+		"react": "^19.3.1",
+		"react-dom": "^19.3.1"
+	},
+	"devDependencies": {
+		"@stylexjs/unplugin": "^0.19.2",
+		"@types/react": "^19.0.0",
+		"@types/react-dom": "^19.0.0",
+		"@vitejs/plugin-react": "^6.3.1",
+		"electrobun": "2.0.8",
+		"playwright-core": "^1.66.1",
+		"vite": "^8.4.4"
+	}
+}

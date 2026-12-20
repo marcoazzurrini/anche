@@ -1,0 +1,11 @@
+# Fast checks only. The full suite runs through `bun run verify` before a merge.
+pre-commit:
+  parallel: true
+  commands:
+    lint:
+      glob: "*.{ts,tsx}"
+      run: bunx oxlint {staged_files}
+pre-push:
+  commands:
+    typecheck:
+      run: bun run typecheck

@@ -1,0 +1,7 @@
+/* StyleX appends its generated rules to this file at build time. */
+html,
+body,
+#root {
+	height: 100%;
+	margin: 0;
+}

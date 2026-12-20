@@ -1,0 +1,4 @@
+{
+	"extends": ["../../tsconfig.base.json", "./.hutch/devkit/tsconfig.json"],
+	"include": ["src/**/*", "e2e/**/*", "*.ts"]
+}

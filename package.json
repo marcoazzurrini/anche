@@ -1,0 +1,28 @@
+{
+	"name": "anche",
+	"private": true,
+	"type": "module",
+	"workspaces": [
+		"apps/*",
+		"packages/*"
+	],
+	"scripts": {
+		"dev": "bun run --filter @anche/desktop dev",
+		"tokens": "bun scripts/sync-tokens.ts",
+		"lint": "oxlint",
+		"typecheck": "bun run --filter '*' typecheck",
+		"test": "bun test scripts packages apps/desktop/src",
+		"check": "bun run lint && bun run typecheck && bun run test",
+		"e2e": "bun run --filter @anche/desktop e2e",
+		"verify": "bun scripts/verify.ts",
+		"prepare": "lefthook install"
+	},
+	"devDependencies": {
+		"@types/bun": "^1.5.0",
+		"lefthook": "^2.3.3",
+		"oxlint": "^1.98.0",
+		"typescript": "~5.9.3",
+		"zod": "^4.6.7"
+	},
+	"packageManager": "bun@1.4.2"
+}
