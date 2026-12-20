@@ -1,19 +1,21 @@
 /**
  * Launches the real desktop app for a test and connects to its window.
  *
- * Each call starts its own app instance on its own debug port with an empty
+ * Each call starts its own app instance on its own debug port with its own
  * collection in a temporary folder, so tests never drive an instance that the
  * developer has open and never touch the developer's data.
  */
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { type Browser, type Page, chromium } from "playwright-core";
+import type { Seed } from "../src/bun/seed.ts";
 
 const APP_DIRECTORY = resolve(import.meta.dir, "..");
 const STARTUP_TIMEOUT_MS = 120_000;
 const SHUTDOWN_TIMEOUT_MS = 10_000;
 const POLL_INTERVAL_MS = 250;
+const ACTION_TIMEOUT_MS = 3_000;
 
 export type RunningApp = {
 	/** The main window. */
@@ -71,13 +73,28 @@ async function quit(browser: Browser, appProcess: Bun.Subprocess, dataDirectory:
 	await rm(dataDirectory, { recursive: true, force: true });
 }
 
-export async function launchApp(): Promise<RunningApp> {
+export type LaunchOptions = {
+	/**
+	 * Decks, notes and past reviews that the collection holds when the window
+	 * opens. The app stores them through its own commands before it starts.
+	 * Without a seed the collection is empty.
+	 */
+	seed?: Seed;
+};
+
+export async function launchApp({ seed }: LaunchOptions = {}): Promise<RunningApp> {
 	const port = await findFreePort();
 	const endpoint = `http://127.0.0.1:${port}`;
 	const dataDirectory = await mkdtemp(join(tmpdir(), "anche-e2e-"));
+	const seedEnvironment: Record<string, string> = {};
+	if (seed !== undefined) {
+		const seedFile = join(dataDirectory, "seed.json");
+		await writeFile(seedFile, JSON.stringify(seed));
+		seedEnvironment["ANCHE_SEED_FILE"] = seedFile;
+	}
 	const appProcess = Bun.spawn(["bunx", "electrobun", "dev"], {
 		cwd: APP_DIRECTORY,
-		env: { ...process.env, ANCHE_DEBUG_PORT: String(port), ANCHE_DATA_DIR: dataDirectory },
+		env: { ...process.env, ANCHE_DEBUG_PORT: String(port), ANCHE_DATA_DIR: dataDirectory, ...seedEnvironment },
 		stdout: "ignore",
 		stderr: "ignore",
 		// A separate process group lets a failed test stop the whole app.
@@ -91,6 +108,8 @@ export async function launchApp(): Promise<RunningApp> {
 		if (page === undefined) {
 			throw new Error("Playwright connected to the app but found no window");
 		}
+		// Shorter than the test runner's own limit, so a failed wait reports which element was missing.
+		page.setDefaultTimeout(ACTION_TIMEOUT_MS);
 		return { page, close: () => quit(browser, appProcess, dataDirectory) };
 	} catch (error) {
 		killProcessGroup(appProcess);
