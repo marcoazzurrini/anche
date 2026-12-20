@@ -1,10 +1,13 @@
 /**
  * Launches the real desktop app for a test and connects to its window.
  *
- * Each call starts its own app instance on its own debug port, so tests never
- * drive an instance that the developer has open.
+ * Each call starts its own app instance on its own debug port with an empty
+ * collection in a temporary folder, so tests never drive an instance that the
+ * developer has open and never touch the developer's data.
  */
-import { resolve } from "node:path";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
 import { type Browser, type Page, chromium } from "playwright-core";
 
 const APP_DIRECTORY = resolve(import.meta.dir, "..");
@@ -54,7 +57,7 @@ function killProcessGroup(appProcess: Bun.Subprocess): void {
 	}
 }
 
-async function quit(browser: Browser, appProcess: Bun.Subprocess): Promise<void> {
+async function quit(browser: Browser, appProcess: Bun.Subprocess, dataDirectory: string): Promise<void> {
 	const session = await browser.newBrowserCDPSession();
 	await session.send("Browser.close").catch(() => undefined);
 	const exited = await Promise.race([
@@ -65,14 +68,16 @@ async function quit(browser: Browser, appProcess: Bun.Subprocess): Promise<void>
 		killProcessGroup(appProcess);
 		await appProcess.exited;
 	}
+	await rm(dataDirectory, { recursive: true, force: true });
 }
 
 export async function launchApp(): Promise<RunningApp> {
 	const port = await findFreePort();
 	const endpoint = `http://127.0.0.1:${port}`;
+	const dataDirectory = await mkdtemp(join(tmpdir(), "anche-e2e-"));
 	const appProcess = Bun.spawn(["bunx", "electrobun", "dev"], {
 		cwd: APP_DIRECTORY,
-		env: { ...process.env, ANCHE_DEBUG_PORT: String(port) },
+		env: { ...process.env, ANCHE_DEBUG_PORT: String(port), ANCHE_DATA_DIR: dataDirectory },
 		stdout: "ignore",
 		stderr: "ignore",
 		// A separate process group lets a failed test stop the whole app.
@@ -86,9 +91,10 @@ export async function launchApp(): Promise<RunningApp> {
 		if (page === undefined) {
 			throw new Error("Playwright connected to the app but found no window");
 		}
-		return { page, close: () => quit(browser, appProcess) };
+		return { page, close: () => quit(browser, appProcess, dataDirectory) };
 	} catch (error) {
 		killProcessGroup(appProcess);
+		await rm(dataDirectory, { recursive: true, force: true });
 		throw error;
 	}
 }

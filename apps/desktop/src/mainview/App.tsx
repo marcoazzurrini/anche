@@ -1,5 +1,6 @@
 import { tokens } from "@anche/ui/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
+import { DeckList } from "./DeckList.tsx";
 
 const TITLE_BAR_HEIGHT = 52;
 /** Electrobun lets the user move the window by dragging any element with this class. */
@@ -29,7 +30,6 @@ const styles = stylex.create({
 		flexGrow: 1,
 		alignItems: "center",
 		justifyContent: "center",
-		color: tokens.text3,
 	},
 });
 
@@ -41,7 +41,9 @@ export function App() {
 			<header {...titleBar} className={`${titleBar.className ?? ""} ${DRAG_REGION_CLASS}`}>
 				Anche
 			</header>
-			<main {...stylex.props(styles.body)}>No decks yet.</main>
+			<main {...stylex.props(styles.body)}>
+				<DeckList />
+			</main>
 		</div>
 	);
 }

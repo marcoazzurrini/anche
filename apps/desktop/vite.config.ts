@@ -2,6 +2,7 @@ import { resolve } from "node:path";
 import stylex from "@stylexjs/unplugin/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
+import { electrobunViteAliases } from "./.hutch/devkit/api/config/electrobun-vite";
 
 export default defineConfig({
 	plugins: [
@@ -13,6 +14,10 @@ export default defineConfig({
 		}),
 		react(),
 	],
+	resolve: {
+		// The window imports "electrobun/view" from the kit that `electrobun prepare` downloads.
+		alias: electrobunViteAliases(resolve(import.meta.dirname, ".hutch/devkit")),
+	},
 	root: "src/mainview",
 	// The app loads the renderer from a views:// URL, so asset paths must be relative.
 	base: "./",
