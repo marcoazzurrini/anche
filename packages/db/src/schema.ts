@@ -47,8 +47,17 @@ export const cards = sqliteTable(
 			.references(() => notes.id),
 		/** Which card of the note this is. Basic notes use 0; cloze notes use the deletion number. */
 		ordinal: integer("ordinal").notNull(),
+		/** When the card should be shown next. */
+		dueAt: timestamp("due_at").notNull(),
+		/** Where the card is in its life: never reviewed, in short learning steps, or spaced by days. */
+		status: text("status", { enum: ["new", "learning", "review"] }).notNull(),
+		/** The scheduler's memory state as JSON. Core's scheduling module owns its shape. */
+		memory: text("memory", { mode: "json" }).$type<unknown>().notNull(),
 	},
-	(table) => [uniqueIndex("cards_note_ordinal").on(table.noteId, table.ordinal)],
+	(table) => [
+		uniqueIndex("cards_note_ordinal").on(table.noteId, table.ordinal),
+		index("cards_status_due_at").on(table.status, table.dueAt),
+	],
 );
 
 /** One user-visible edit. It groups the row changes that undo reverts together. */

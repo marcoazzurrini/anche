@@ -5,8 +5,9 @@
  * an edit the same way and send it through `Anche.execute`.
  */
 import { z } from "zod";
-import { DeckId, NoteId } from "./ids.ts";
+import { CardId, DeckId, NoteId } from "./ids.ts";
 import { NoteContent } from "./note-content.ts";
+import { Rating } from "./scheduling.ts";
 
 const DeckName = z
 	.string()
@@ -22,6 +23,8 @@ export const Command = z.discriminatedUnion("kind", [
 	/** Replaces the note content. Cards whose ordinal survives the edit keep their identity. */
 	z.object({ kind: z.literal("editNote"), noteId: NoteId, content: NoteContent }),
 	z.object({ kind: z.literal("deleteNote"), noteId: NoteId }),
+	/** Records how well the user recalled the card and schedules its next showing. */
+	z.object({ kind: z.literal("reviewCard"), cardId: CardId, rating: Rating }),
 ]);
 export type Command = z.infer<typeof Command>;
 
@@ -34,7 +37,8 @@ export type Origin = "user" | "agent";
 export type Rejection =
 	| { kind: "invalidCommand"; message: string }
 	| { kind: "deckNotFound"; deckId: DeckId }
-	| { kind: "noteNotFound"; noteId: NoteId };
+	| { kind: "noteNotFound"; noteId: NoteId }
+	| { kind: "cardNotFound"; cardId: CardId };
 
 export type CommandResult =
 	| {

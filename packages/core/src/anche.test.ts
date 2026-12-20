@@ -37,7 +37,9 @@ test("a new collection has no decks", () => {
 test("a created deck is listed with its trimmed name and no notes", () => {
 	const id = createDeck("  Spanish  ");
 
-	expect(anche.decks()).toEqual([{ id, name: "Spanish", noteCount: 0, cardCount: 0 }]);
+	expect(anche.decks()).toEqual([
+		{ id, name: "Spanish", noteCount: 0, cardCount: 0, due: { new: 0, learning: 0, review: 0 } },
+	]);
 });
 
 test("decks are listed oldest first", () => {
@@ -54,7 +56,7 @@ test("renaming a deck changes its name and keeps its notes", () => {
 	const result = anche.execute({ kind: "renameDeck", deckId: id, name: "Español" });
 
 	expect(result).toEqual({ kind: "applied", summary: "Rename deck Spanish to Español", created: null });
-	expect(anche.decks()).toEqual([{ id, name: "Español", noteCount: 1, cardCount: 1 }]);
+	expect(anche.decks()).toMatchObject([{ id, name: "Español", noteCount: 1, cardCount: 1 }]);
 });
 
 test("a basic note produces one card with its front and back", () => {
@@ -124,7 +126,7 @@ test("deleting a deck removes its notes and leaves other decks alone", () => {
 	const result = anche.execute({ kind: "deleteDeck", deckId: spanish });
 
 	expect(result).toEqual({ kind: "applied", summary: "Delete deck Spanish", created: null });
-	expect(anche.decks()).toEqual([{ id: anatomy, name: "Anatomy", noteCount: 1, cardCount: 1 }]);
+	expect(anche.decks()).toMatchObject([{ id: anatomy, name: "Anatomy", noteCount: 1, cardCount: 1 }]);
 	expect(anche.notes(spanish)).toEqual([]);
 });
 

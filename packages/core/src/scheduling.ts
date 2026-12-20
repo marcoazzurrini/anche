@@ -1,0 +1,84 @@
+/**
+ * Decides when a card is shown next.
+ *
+ * This module hides the FSRS library. The rest of core sees a `Schedule`: when
+ * the card is due, a status for counting, and an opaque memory state that only
+ * this module reads.
+ */
+import { DefaultScheduler, Rating as FsrsRating } from "ts-fsrs";
+import { z } from "zod";
+
+export const Rating = z.enum(["again", "hard", "good", "easy"]);
+export type Rating = z.infer<typeof Rating>;
+
+export const ScheduleStatus = z.enum(["new", "learning", "review"]);
+export type ScheduleStatus = z.infer<typeof ScheduleStatus>;
+
+export type Schedule = {
+	dueAt: Date;
+	/** new: never reviewed. learning: in short steps after a first review or a lapse. review: spaced by days. */
+	status: ScheduleStatus;
+	/** The FSRS memory state as JSON. Only this module interprets it. */
+	memory: unknown;
+};
+
+/** The hour at which a study day ends and the next one starts, in local time. Matches Anki. */
+const DAY_ROLLOVER_HOUR = 4;
+
+const FSRS_GRADE = {
+	again: FsrsRating.Again,
+	hard: FsrsRating.Hard,
+	good: FsrsRating.Good,
+	easy: FsrsRating.Easy,
+} as const satisfies Record<Rating, FsrsRating>;
+
+// Fuzz adds randomness to intervals. It is off so that a review always gives the same result.
+const scheduler = await DefaultScheduler({ enableFuzz: false });
+
+type FsrsCard = ReturnType<typeof scheduler.newCard>;
+
+/** The saved memory state. JSON turns dates into text, so they are parsed back here. */
+const SavedMemory = z.looseObject({
+	dueAt: z.coerce.date(),
+	lastReviewAt: z.coerce.date().nullable(),
+	scheduleStatus: ScheduleStatus,
+});
+
+function toSchedule(card: FsrsCard): Schedule {
+	return { dueAt: card.dueAt, status: ScheduleStatus.parse(card.scheduleStatus), memory: card };
+}
+
+function toFsrsCard(schedule: Schedule): FsrsCard {
+	// The library validates the card itself when it is used, so the cast only names the type.
+	return SavedMemory.parse(schedule.memory) as unknown as FsrsCard;
+}
+
+/** The schedule of a card that has never been reviewed. It is available at once. */
+export function newSchedule(now: Date): Schedule {
+	return toSchedule(scheduler.newCard({ now }));
+}
+
+/** The schedule after the user reviews the card at `now` with `rating`. */
+export function reschedule({ schedule, rating, now }: { schedule: Schedule; rating: Rating; now: Date }): Schedule {
+	return toSchedule(scheduler.review({ card: toFsrsCard(schedule), grade: FSRS_GRADE[rating], now }).card);
+}
+
+/** When the card would be due next for each possible rating, without changing anything. */
+export function previewDueDates({ schedule, now }: { schedule: Schedule; now: Date }): Record<Rating, Date> {
+	const card = toFsrsCard(schedule);
+	const dueAfter = (rating: Rating) => scheduler.review({ card, grade: FSRS_GRADE[rating], now }).card.dueAt;
+	return { again: dueAfter("again"), hard: dueAfter("hard"), good: dueAfter("good"), easy: dueAfter("easy") };
+}
+
+/**
+ * The end of the study day that contains `now`. Cards with status "review"
+ * are due for the whole study day, so the day's reviews do not trickle in.
+ */
+export function endOfStudyDay(now: Date): Date {
+	const end = new Date(now);
+	end.setHours(DAY_ROLLOVER_HOUR, 0, 0, 0);
+	if (end <= now) {
+		end.setDate(end.getDate() + 1);
+	}
+	return end;
+}
