@@ -1,8 +1,13 @@
+import "@fontsource-variable/inter/index.css";
+import "@fontsource-variable/manrope/index.css";
+import "@fontsource-variable/jetbrains-mono/index.css";
 import "./global.css";
+import { ToastProvider } from "@anche/ui";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { RouterProvider } from "@tanstack/react-router";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { App } from "./App.tsx";
+import { router } from "./router.tsx";
 
 const root = document.getElementById("root");
 if (root === null) {
@@ -14,7 +19,9 @@ const queryClient = new QueryClient();
 createRoot(root).render(
 	<StrictMode>
 		<QueryClientProvider client={queryClient}>
-			<App />
+			<ToastProvider>
+				<RouterProvider router={router} />
+			</ToastProvider>
 		</QueryClientProvider>
 	</StrictMode>,
 );
