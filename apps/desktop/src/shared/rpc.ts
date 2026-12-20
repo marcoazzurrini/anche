@@ -3,17 +3,41 @@
  *
  * The main process owns the collection. The window asks it to read or change
  * data through these requests and never touches the database itself.
+ *
+ * Dates travel as milliseconds since the Unix epoch. Deck identifiers that the
+ * window takes from a URL travel as plain strings and are validated by the
+ * main process.
  */
-import type { CommandInput, CommandResult, DeckId, DeckSummary, Rating, StudyCard, UndoResult } from "@anche/core";
+import type {
+	CardView,
+	CommandInput,
+	CommandResult,
+	DeckId,
+	DeckOverview,
+	DeckSummary,
+	NoteView,
+	Rating,
+	StudyCard,
+	UndoResult,
+} from "@anche/core";
 import type { RPCSchema } from "electrobun/main";
 
-/** A study card as it crosses to the window: dates travel as milliseconds since the Unix epoch. */
 export type StudyCardMessage = Omit<StudyCard, "dueAfter"> & { dueAfter: Record<Rating, number> };
+
+export type DeckOverviewMessage = Omit<DeckOverview, "recentlyAdded"> & {
+	recentlyAdded: (CardView & { addedAt: number })[];
+};
 
 export type AncheRPC = {
 	bun: RPCSchema<{
 		requests: {
 			decks: { params: Record<string, never>; response: DeckSummary[] };
+			/** Empty when the deck does not exist. */
+			notes: { params: { deckId: string }; response: NoteView[] };
+			/** Null when the deck does not exist. */
+			deckOverview: { params: { deckId: string }; response: DeckOverviewMessage | null };
+			/** Reviewed cards that fall due on each of the next `days` study days, today first. Null counts every deck. */
+			forecast: { params: { deckId: string | null; days: number }; response: number[] };
 			nextCard: { params: { deckId: DeckId | null }; response: StudyCardMessage | null };
 			execute: { params: CommandInput; response: CommandResult };
 			undo: { params: Record<string, never>; response: UndoResult };
