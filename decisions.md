@@ -131,3 +131,15 @@
 - Why: The designer prefers tests that drive real behaviour through public interfaces. Property-based tests cover the scheduler and undo with fast-check, and the user interface with Bombadil.
 - Rejected: Unit tests that mock internal modules.
 - Rests on: pstack principle "Test behavior, not implementation"; Bombadil manual 0.9.
+
+## 2026-12-20 · Scheduling uses FSRS
+- Decided by: the designer
+- Why: FSRS is Anki's current default. It models forgetting per card and needs fewer reviews for the same recall.
+- Rejected: SM-2, which is simpler but less accurate.
+- Rests on: The designer's answer on 2026-12-20.
+
+## 2026-12-20 · Every edit is a command, and undo restores recorded row images
+- Decided by: Claude, default
+- Why: The interface and the agent send the same commands to one module, so every edit is validated and undoable in the same way. Undo restores the rows as they were before the command, so a new command needs no undo code of its own.
+- Rejected: A hand-written inverse for each command, which each new command could get wrong. Database triggers, which would hide the logic in generated SQL.
+- Rests on: `packages/core/src/journal.ts`; the property test "undoing every applied command restores each earlier state"; "A Philosophy of Software Design" on deep modules.
