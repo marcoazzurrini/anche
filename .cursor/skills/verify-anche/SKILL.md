@@ -3,7 +3,7 @@ name: verify-anche
 description: Drive the real Anche macOS desktop app with Playwright and verify collection changes in light and dark mode.
 ---
 ## Launch
-From the repository root run `bun install --frozen-lockfile`, then `bun run e2e`. The desktop script prepares Electrobun and builds the renderer. Run one suite at a time because builds share an output directory. Each launch uses a temporary ANCHE_DATA_DIR and its own debug port.
+From the repository root run `bun install --frozen-lockfile`, then `bun run e2e`. The desktop script prepares Electrobun and builds the renderer. Run one suite at a time because builds share an output directory. Tests launch hidden by default. Use `ANCHE_E2E_SHOW=1 bun run e2e` only when a visible window is requested. Each launch uses a temporary ANCHE_DATA_DIR and its own debug port.
 
 ## Doctor
 Check `await page.title()` equals Anche and wait for the Decks link and either the No decks yet heading or the seeded Spanish row. Use only the page returned by launchApp in apps/desktop/e2e/app.ts. Never attach to a personal session.
