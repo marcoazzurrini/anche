@@ -2,10 +2,14 @@ CREATE TABLE `cards` (
 	`id` text PRIMARY KEY NOT NULL,
 	`note_id` text NOT NULL,
 	`ordinal` integer NOT NULL,
+	`due_at` integer NOT NULL,
+	`status` text NOT NULL,
+	`memory` text NOT NULL,
 	FOREIGN KEY (`note_id`) REFERENCES `notes`(`id`) ON UPDATE no action ON DELETE no action
 );
 --> statement-breakpoint
 CREATE UNIQUE INDEX `cards_note_ordinal` ON `cards` (`note_id`,`ordinal`);--> statement-breakpoint
+CREATE INDEX `cards_status_due_at` ON `cards` (`status`,`due_at`);--> statement-breakpoint
 CREATE TABLE `change_sets` (
 	`id` integer PRIMARY KEY AUTOINCREMENT NOT NULL,
 	`origin` text NOT NULL,

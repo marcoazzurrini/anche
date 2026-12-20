@@ -8,7 +8,7 @@
  */
 import { expect, test } from "bun:test";
 import * as fc from "fast-check";
-import { type Anche, type CommandInput, IN_MEMORY, openAnche } from "./index.ts";
+import { type Anche, type CommandInput, IN_MEMORY, Rating, openAnche } from "./index.ts";
 
 type Step =
 	| { kind: "createDeck"; name: string }
@@ -16,7 +16,9 @@ type Step =
 	| { kind: "deleteDeck"; deck: number }
 	| { kind: "addNote"; deck: number; content: NoteContentInput }
 	| { kind: "editNote"; deck: number; note: number; content: NoteContentInput }
-	| { kind: "deleteNote"; deck: number; note: number };
+	| { kind: "deleteNote"; deck: number; note: number }
+	| { kind: "reviewNextCard"; rating: Rating }
+	| { kind: "wait"; minutes: number };
 
 type NoteContentInput = Extract<CommandInput, { kind: "addNote" }>["content"];
 
@@ -41,10 +43,16 @@ const step: fc.Arbitrary<Step> = fc.oneof(
 	fc.record({ kind: fc.constant("addNote" as const), deck: position, content }),
 	fc.record({ kind: fc.constant("editNote" as const), deck: position, note: position, content }),
 	fc.record({ kind: fc.constant("deleteNote" as const), deck: position, note: position }),
+	fc.record({ kind: fc.constant("reviewNextCard" as const), rating: fc.constantFrom(...Rating.options) }),
+	// Up to three days, so sequences cross learning steps and study-day boundaries.
+	fc.record({ kind: fc.constant("wait" as const), minutes: fc.integer({ min: 1, max: 3 * 24 * 60 }) }),
 );
 
-function toCommand(anche: Anche, generated: Step): CommandInput {
+function toCommand(anche: Anche, generated: Exclude<Step, { kind: "wait" }>): CommandInput {
 	if (generated.kind === "createDeck") return generated;
+	if (generated.kind === "reviewNextCard") {
+		return { kind: "reviewCard", cardId: anche.nextCard()?.id ?? UNKNOWN_ID, rating: generated.rating };
+	}
 
 	const deck = anche.decks()[generated.deck];
 	const deckId = deck?.id ?? UNKNOWN_ID;
@@ -70,41 +78,60 @@ function toCommand(anche: Anche, generated: Step): CommandInput {
 	}
 }
 
-/** Everything a user can observe about the collection. */
+/** Everything a user can observe about the collection at the current time. */
 function snapshot(anche: Anche) {
-	return anche.decks().map((deck) => ({ deck, notes: anche.notes(deck.id) }));
+	return { decks: anche.decks().map((deck) => ({ deck, notes: anche.notes(deck.id) })), nextCard: anche.nextCard() };
 }
 
-function withCollection(run: (anche: Anche) => void): void {
-	const anche = openAnche({ path: IN_MEMORY });
+const START = new Date(2026, 0, 5, 9, 0, 0);
+const MINUTE = 60_000;
+
+type Collection = { anche: Anche; clock: { now: Date } };
+
+function withCollection(run: (collection: Collection) => void): void {
+	const clock = { now: new Date(START) };
+	const anche = openAnche({ path: IN_MEMORY, now: () => new Date(clock.now) });
 	try {
-		run(anche);
+		run({ anche, clock });
 	} finally {
 		anche.close();
 	}
 }
 
+/** Runs one step. Returns true when it applied a command. */
+function runStep({ anche, clock }: Collection, generated: Step): boolean {
+	if (generated.kind === "wait") {
+		clock.now = new Date(clock.now.getTime() + generated.minutes * MINUTE);
+		return false;
+	}
+	return anche.execute(toCommand(anche, generated)).kind === "applied";
+}
+
+const steps = fc.array(step, { maxLength: 30 });
+
 test("undoing every applied command restores each earlier state, back to an empty collection", () => {
 	fc.assert(
-		fc.property(fc.array(step, { maxLength: 25 }), (steps) => {
-			withCollection((anche) => {
+		fc.property(steps, (generatedSteps) => {
+			withCollection((collection) => {
+				const { anche, clock } = collection;
 				const statesBeforeEachAppliedCommand = [];
-				for (const generated of steps) {
-					const before = snapshot(anche);
-					const result = anche.execute(toCommand(anche, generated));
-					if (result.kind === "applied") {
+				for (const generated of generatedSteps) {
+					const before = { at: clock.now, state: snapshot(anche) };
+					if (runStep(collection, generated)) {
 						statesBeforeEachAppliedCommand.push(before);
-					} else {
-						expect(snapshot(anche)).toEqual(before);
+					} else if (generated.kind !== "wait") {
+						expect(snapshot(anche)).toEqual(before.state);
 					}
 				}
 
 				for (const expected of statesBeforeEachAppliedCommand.toReversed()) {
 					expect(anche.undo().kind).toBe("undone");
-					expect(snapshot(anche)).toEqual(expected);
+					// What is due depends on the time, so compare at the time the state was recorded.
+					clock.now = expected.at;
+					expect(snapshot(anche)).toEqual(expected.state);
 				}
 				expect(anche.undo()).toEqual({ kind: "nothingToUndo" });
-				expect(snapshot(anche)).toEqual([]);
+				expect(anche.decks()).toEqual([]);
 			});
 		}),
 	);
@@ -112,14 +139,42 @@ test("undoing every applied command restores each earlier state, back to an empt
 
 test("deck counts always match the notes and cards that the deck lists", () => {
 	fc.assert(
-		fc.property(fc.array(step, { maxLength: 25 }), (steps) => {
-			withCollection((anche) => {
-				for (const generated of steps) {
-					anche.execute(toCommand(anche, generated));
-					for (const { deck, notes } of snapshot(anche)) {
+		fc.property(steps, (generatedSteps) => {
+			withCollection((collection) => {
+				for (const generated of generatedSteps) {
+					runStep(collection, generated);
+					for (const { deck, notes } of snapshot(collection.anche).decks) {
+						const cardCount = notes.reduce((total, note) => total + note.cards.length, 0);
 						expect(deck.noteCount).toBe(notes.length);
-						expect(deck.cardCount).toBe(notes.reduce((total, note) => total + note.cards.length, 0));
+						expect(deck.cardCount).toBe(cardCount);
 						expect(notes.every((note) => note.cards.length > 0)).toBe(true);
+						expect(deck.due.new + deck.due.learning + deck.due.review).toBeLessThanOrEqual(cardCount);
+					}
+				}
+			});
+		}),
+	);
+});
+
+test("a card is offered exactly when some deck reports a card that can be studied now", () => {
+	fc.assert(
+		fc.property(steps, (generatedSteps) => {
+			withCollection((collection) => {
+				const { anche } = collection;
+				for (const generated of generatedSteps) {
+					runStep(collection, generated);
+					const decks = anche.decks();
+					const offered = anche.nextCard();
+
+					// New and review cards counted as due can always be studied now. Learning cards may be due later today.
+					const certainlyStudyable = decks.some((deck) => deck.due.new + deck.due.review > 0);
+					const possiblyStudyable = decks.some((deck) => deck.due.new + deck.due.learning + deck.due.review > 0);
+					if (certainlyStudyable) expect(offered).not.toBeNull();
+					if (!possiblyStudyable) expect(offered).toBeNull();
+					if (offered !== null) {
+						expect(decks.map((deck) => deck.id)).toContain(offered.deckId);
+						expect(offered.dueAfter.again.getTime()).toBeGreaterThan(collection.clock.now.getTime());
+						expect(offered.dueAfter.easy.getTime()).toBeGreaterThanOrEqual(offered.dueAfter.again.getTime());
 					}
 				}
 			});
@@ -130,7 +185,7 @@ test("deck counts always match the notes and cards that the deck lists", () => {
 test("any input at all is either applied or rejected, and never throws", () => {
 	fc.assert(
 		fc.property(fc.anything(), (input) => {
-			withCollection((anche) => {
+			withCollection(({ anche }) => {
 				// The cast stands in for data from outside the program, such as an agent tool call.
 				const result = anche.execute(input as CommandInput);
 

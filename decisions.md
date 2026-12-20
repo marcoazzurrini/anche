@@ -143,3 +143,15 @@
 - Why: The interface and the agent send the same commands to one module, so every edit is validated and undoable in the same way. Undo restores the rows as they were before the command, so a new command needs no undo code of its own.
 - Rejected: A hand-written inverse for each command, which each new command could get wrong. Database triggers, which would hide the logic in generated SQL.
 - Rests on: `packages/core/src/journal.ts`; the property test "undoing every applied command restores each earlier state"; "A Philosophy of Software Design" on deep modules.
+
+## 2026-12-20 · Spaced reviews are due for the whole study day, which ends at 04:00
+- Decided by: Claude, default
+- Why: FSRS gives due times to the minute. If reviews became due at their exact minute, they would trickle in during the day. A card in review is offered from the start of the study day in which it falls due. Learning cards keep their exact times, because their steps are minutes long. 04:00 matches Anki.
+- Rejected: Exact due times for every card. Midnight as the day boundary, which splits a late-night session in two.
+- Rests on: `packages/core/src/scheduling.ts`, `endOfStudyDay`.
+
+## 2026-12-20 · Intervals have no random fuzz, and new cards have no daily limit yet
+- Decided by: Claude, default
+- Why: Without fuzz, one review always gives the same next date, which keeps tests exact. A daily limit for new cards belongs with the scheduling settings and is not built yet.
+- Rejected: Enabling fuzz now.
+- Rests on: `packages/core/src/scheduling.ts`; ts-fsrs 6.0.1, `DefaultScheduler({ enableFuzz: false })`, FSRS-7.

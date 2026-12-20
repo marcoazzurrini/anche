@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "89bd8103-0e21-46ac-bcc2-c05c8c484369",
+  "id": "9ffaf562-8607-455d-b487-79df548ade72",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "tables": {
     "cards": {
@@ -27,6 +27,27 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false
+        },
+        "due_at": {
+          "name": "due_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "memory": {
+          "name": "memory",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
         }
       },
       "indexes": {
@@ -37,6 +58,14 @@
             "ordinal"
           ],
           "isUnique": true
+        },
+        "cards_status_due_at": {
+          "name": "cards_status_due_at",
+          "columns": [
+            "status",
+            "due_at"
+          ],
+          "isUnique": false
         }
       },
       "foreignKeys": {
