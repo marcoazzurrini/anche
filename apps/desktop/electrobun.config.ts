@@ -9,6 +9,7 @@ export default {
 		identifier: "dev.anche.desktop",
 		version: "0.0.1",
 	},
+	runtime: { activateOnLaunch: process.env["ANCHE_E2E_HIDDEN"] !== "1" },
 	build: {
 		mainProcess: "bun",
 		bun: {

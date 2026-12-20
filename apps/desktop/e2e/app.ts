@@ -100,7 +100,13 @@ export async function launchApp({ seed, archive }: LaunchOptions = {}): Promise<
 	}
 	const appProcess = Bun.spawn(["bunx", "electrobun", "dev"], {
 		cwd: APP_DIRECTORY,
-		env: { ...process.env, ANCHE_DEBUG_PORT: String(port), ANCHE_DATA_DIR: dataDirectory, ...seedEnvironment },
+		env: {
+			...process.env,
+			ANCHE_DEBUG_PORT: String(port),
+			ANCHE_DATA_DIR: dataDirectory,
+			ANCHE_E2E_HIDDEN: process.env["ANCHE_E2E_SHOW"] === "1" ? "0" : "1",
+			...seedEnvironment,
+		},
 		stdout: "ignore",
 		stderr: "ignore",
 		// A separate process group lets a failed test stop the whole app.

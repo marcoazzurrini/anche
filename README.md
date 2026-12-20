@@ -28,7 +28,8 @@ scripts/        Token generator and the local verify script
 | `bun install` | Installs dependencies and the git hooks |
 | `bun run dev` | Builds and opens the desktop app |
 | `bun run check` | Lint, type checks and fast tests. CI runs the same checks |
-| `bun run e2e` | Launches the real app and drives it |
+| `bun run e2e` | Drives the real app with its window hidden |
+| `ANCHE_E2E_SHOW=1 bun run e2e` | Shows the test window for interactive debugging |
 | `bun run verify` | Runs `check` and `e2e`, then posts the `verify/local` status on the current commit |
 | `bun run tokens` | Regenerates `packages/ui/src/tokens.stylex.ts` from the design file |
 

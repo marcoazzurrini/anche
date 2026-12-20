@@ -74,10 +74,13 @@ const rpc = BrowserView.defineRPC<AncheRPC>({
 	},
 });
 
-// Constructing a BrowserWindow opens it; the app needs no reference to it yet.
+// Start hidden rather than hiding after creation, so a test never flashes or takes focus.
+const hidden = process.env["ANCHE_E2E_HIDDEN"] === "1";
 // oxlint-disable-next-line no-new
 new BrowserWindow({
 	title: "Anche",
+	hidden,
+	activate: !hidden,
 	url: "views://mainview/index.html",
 	titleBarStyle: "hiddenInset",
 	frame: { width: 1280, height: 800, x: 120, y: 80 },
