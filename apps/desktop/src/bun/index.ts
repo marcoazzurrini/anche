@@ -2,7 +2,7 @@ import { grade, graderModel } from "./grading.ts";
 import { voice } from "./voice.ts";
 import { archives } from "./archive.ts";
 import { monitor } from "./monitor.ts";
-import { ask } from "./models.ts";
+import { createTutor } from "./models.ts";
 import { unlinkSync, statSync, renameSync, mkdirSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { DeckId, openAnche } from "@anche/core";
@@ -31,6 +31,7 @@ await anche.setRetention(percent);
 // Only isolated desktop tests supply both a debug port and a disposable collection.
 const testReview =
 	process.env["ANCHE_DEBUG_PORT"] && process.env["ANCHE_DATA_DIR"] && process.env["ANCHE_TEST_REVIEW"] === "1";
+const tutor = createTutor(anche, dataDirectory, !!testReview);
 const resumeFile = join(dataDirectory, "update-session.json");
 type SavedWindow = { snapshot: Checkpoint; frame: ReturnType<BrowserWindow["getFrame"]> };
 function readWindow(): SavedWindow | null {
@@ -66,7 +67,9 @@ const rpc = BrowserView.defineRPC<AncheRPC>({
 				}
 				return percent;
 			},
-			ask: ({ prompt }) => observe("agent", () => ask(prompt)),
+			chats: tutor.chats,
+			transcript: ({ id }) => tutor.transcript(id),
+			ask: (input) => observe("agent", () => tutor.ask(input)),
 			grader: () => graderModel(),
 			voice: (request) =>
 				testReview

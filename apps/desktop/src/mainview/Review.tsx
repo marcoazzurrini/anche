@@ -1,3 +1,4 @@
+import { useVisibleCard } from "./visibleCard.ts";
 import { restore, takeResume, trackReview } from "./resume.ts";
 import { Face } from "./Face.tsx";
 import { SessionBar, StateDot } from "./SessionBar.tsx";
@@ -192,6 +193,7 @@ function Question({
 	const [draft, setDraft] = useState(saved?.draft ?? "");
 	const [shown, show] = useState(saved?.shown ?? false);
 	const [feedback, setFeedback] = useState<Feedback | null>(saved?.feedback ?? null);
+	useVisibleCard(card, source, shown, shown ? draft : "", feedback);
 	const grader = useQuery({ queryKey: ["grader"], queryFn: () => collection.grader({}) });
 	const voice = useVoice((text) => setDraft((previous) => [previous.trim(), text].filter(Boolean).join(" ")));
 	const skipped = useRef(false);
@@ -440,6 +442,7 @@ export function Practice() {
 	const cards = notes.data?.flatMap((n) => n.cards) ?? [];
 	const card = cards[index];
 	const [revealed, reveal] = useState(false);
+	useVisibleCard(card, useDecks().data?.find((d) => d.id === deckId)?.name ?? "Practice", revealed);
 	const navigate = useNavigate();
 	return (
 		<Page title="Study ahead" actions={<Button onClick={() => void navigate({ to: "/" })}>Back to decks</Button>}>

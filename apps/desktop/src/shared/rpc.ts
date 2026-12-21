@@ -44,6 +44,16 @@ export type ArchivePreview =
 	  };
 export type Feedback = { rating: "again" | "hard" | "good" | null; reason: string; model: string };
 export type VoiceResult = { error: string } | { text: string };
+export type VisibleCard = {
+	id: string;
+	deck: string;
+	question: string;
+	answer?: string;
+	response?: string;
+	feedback?: Feedback;
+};
+export type ChatInput = { id: string; prompt: string; card: VisibleCard | null };
+export type ChatTitle = { id: string; title: string };
 export type Reply = { message: string; cards: { front: string; back: string }[] };
 export type ReviewSnapshot = {
 	deckId: string;
@@ -66,7 +76,9 @@ export type AncheRPC = {
 			statistics: { params: { deckId: string | null; days: number }; response: ReturnType<Anche["statistics"]> };
 			reviews: { params: Record<string, never>; response: { at: number; rating: Rating }[] };
 			retention: { params: { percent?: number }; response: number };
-			ask: { params: { prompt: string }; response: Reply };
+			chats: { params: Record<string, never>; response: ChatTitle[] };
+			transcript: { params: { id: string }; response: string[] };
+			ask: { params: ChatInput; response: Reply };
 			voice: { params: { action: "start" | "stop" | "cancel"; id: string }; response: VoiceResult };
 			grader: { params: Record<string, never>; response: string };
 			grade: { params: { cardId: string; answer: string; deckId: string }; response: Feedback };
