@@ -1,3 +1,4 @@
+import { Group } from "../Group.tsx";
 import type { DeckSummary } from "@anche/core";
 import { Button, text } from "@anche/ui";
 import { tokens } from "@anche/ui/tokens.stylex";
@@ -126,8 +127,8 @@ function DeckList({ decks, selectedDeckId, onSelect }: DeckListProps) {
 	const navigate = useNavigate();
 	// The second study day of the forecast is tomorrow.
 	const forecast = useForecast({ days: 2 });
-	const reviewsDue = decks.reduce((total, deck) => total + deck.due.review, 0);
-	const newCards = decks.reduce((total, deck) => total + deck.due.new, 0);
+	const reviewsDue = decks.filter((d) => !d.parentId).reduce((total, deck) => total + deck.due.review, 0);
+	const newCards = decks.filter((d) => !d.parentId).reduce((total, deck) => total + deck.due.new, 0);
 	const somethingDue = decks.some((deck) => dueTotal(deck) > 0);
 	const selected = decks.find((deck) => deck.id === selectedDeckId) ?? null;
 	const canStudy = selected !== null && dueTotal(selected) > 0;
@@ -225,6 +226,7 @@ export function DecksPage() {
 				<>
 					<DeckList decks={decks.data} selectedDeckId={selectedDeckId} onSelect={setChosenDeckId} />
 					<div {...stylex.props(styles.bottom)}>
+						<Group decks={decks.data} select={setChosenDeckId} />
 						<Button variant="ghost" lead={Download} onClick={() => void navigate({ to: "/starters" })}>
 							Get decks
 						</Button>

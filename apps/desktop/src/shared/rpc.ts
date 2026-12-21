@@ -9,6 +9,7 @@
  * main process.
  */
 import type {
+	Anche,
 	CardView,
 	CommandInput,
 	CommandResult,
@@ -31,7 +32,16 @@ export type DeckOverviewMessage = Omit<DeckOverview, "recentlyAdded"> & {
 export type ArchivePreview =
 	| null
 	| { error: string }
-	| { id: string; cards: number; decks: string[]; reviews: number; sample: { question: string; answer: string }[] };
+	| {
+			id: string;
+			duplicates: number;
+			media: number;
+			suspended: number;
+			cards: number;
+			decks: string[];
+			reviews: number;
+			sample: { question: string; answer: string }[];
+	  };
 export type Feedback = { rating: "again" | "hard" | "good" | null; reason: string; model: string };
 export type VoiceResult = { error: string } | { text: string };
 export type Reply = { message: string; cards: { front: string; back: string }[] };
@@ -39,8 +49,10 @@ export type AncheRPC = {
 	bun: RPCSchema<{
 		requests: {
 			appVersion: { params: Record<string, never>; response: string };
+			media: { params: { key: string }; response: string | null };
 			previewArchive: { params: Record<string, never>; response: ArchivePreview };
 			confirmArchive: { params: { id: string }; response: boolean };
+			statistics: { params: { deckId: string | null; days: number }; response: ReturnType<Anche["statistics"]> };
 			reviews: { params: Record<string, never>; response: { at: number; rating: Rating }[] };
 			retention: { params: { percent?: number }; response: number };
 			ask: { params: { prompt: string }; response: Reply };

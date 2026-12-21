@@ -14,9 +14,10 @@ const HIDDEN_PLACEHOLDER = "[...]";
 const NonBlankText = z.string().refine((text) => text.trim() !== "", "must not be blank");
 
 export const NoteContent = z.discriminatedUnion("kind", [
-	z.object({ kind: z.literal("basic"), front: NonBlankText, back: NonBlankText }),
+	z.object({ kind: z.literal("basic"), extra: z.string().optional(), front: NonBlankText, back: NonBlankText }),
 	z.object({
 		kind: z.literal("cloze"),
+		extra: z.string().optional(),
 		text: z.string().refine((text) => clozeNumbers(text).length > 0, "must contain a deletion such as {{c1::answer}}"),
 	}),
 ]);
@@ -49,9 +50,13 @@ function renderCloze({ text, hiddenNumber }: { text: string; hiddenNumber: numbe
 export function cardFaces(content: NoteContent): CardFace[] {
 	switch (content.kind) {
 		case "basic":
-			return [{ ordinal: 0, question: content.front, answer: content.back }];
+			return [
+				{ ordinal: 0, question: content.front, answer: [content.back, content.extra].filter(Boolean).join("\n\n") },
+			];
 		case "cloze": {
-			const answer = renderCloze({ text: content.text, hiddenNumber: null });
+			const answer = [renderCloze({ text: content.text, hiddenNumber: null }), content.extra]
+				.filter(Boolean)
+				.join("\n\n");
 			return clozeNumbers(content.text).map((number) => ({
 				ordinal: number,
 				question: renderCloze({ text: content.text, hiddenNumber: number }),

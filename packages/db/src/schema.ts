@@ -13,6 +13,7 @@ import { index, integer, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqli
 const timestamp = (name: string) => integer(name, { mode: "timestamp_ms" });
 
 export const decks = sqliteTable("decks", {
+	parentId: text("parent_id"),
 	id: text("id").primaryKey(),
 	name: text("name").notNull(),
 	createdAt: timestamp("created_at").notNull(),
@@ -25,6 +26,7 @@ export const decks = sqliteTable("decks", {
 export const notes = sqliteTable(
 	"notes",
 	{
+		tags: text("tags").notNull().default(""),
 		id: text("id").primaryKey(),
 		deckId: text("deck_id")
 			.notNull()
@@ -41,6 +43,7 @@ export const notes = sqliteTable(
 export const cards = sqliteTable(
 	"cards",
 	{
+		suspended: integer("suspended", { mode: "boolean" }).notNull().default(false),
 		id: text("id").primaryKey(),
 		noteId: text("note_id")
 			.notNull()
@@ -62,6 +65,7 @@ export const cards = sqliteTable(
 
 /** One user-visible edit. It groups the row changes that undo reverts together. */
 export const changeSets = sqliteTable("change_sets", {
+	duration: integer("duration"),
 	/** Ascending, so the newest change set has the highest id. */
 	id: integer("id").primaryKey({ autoIncrement: true }),
 	/** Who made the edit: the user in the interface, or the agent. */

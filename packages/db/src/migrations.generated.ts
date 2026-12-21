@@ -11,5 +11,10 @@ export const migrations: { tag: string; when: number; sql: string }[] = [
 		"tag": "0001_low_smasher",
 		"when": 1797800097160,
 		"sql": "CREATE TABLE `anki_history` (\n\t`id` text PRIMARY KEY NOT NULL,\n\t`source` text NOT NULL\n);\n"
+	},
+	{
+		"tag": "0002_green_dreadnoughts",
+		"when": 1797881378845,
+		"sql": "ALTER TABLE `cards` ADD `suspended` integer DEFAULT false NOT NULL;--> statement-breakpoint\nALTER TABLE `change_sets` ADD `duration` integer;--> statement-breakpoint\nALTER TABLE `decks` ADD `parent_id` text;--> statement-breakpoint\nALTER TABLE `notes` ADD `tags` text DEFAULT '' NOT NULL;"
 	}
 ];

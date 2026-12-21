@@ -41,9 +41,11 @@ scripts/        Token generator and the local verify script
 
 ## Studying
 
-Create a deck, then open Add for basic or cloze cards. Get decks previews a starter set. Import file takes two nonempty columns from CSV, TSV or text. Anki package preview supports basic and cloze collections up to 128 MB and 50,000 cards. It creates new decks and preserves source intervals, due dates and review logs. FSRS memory is reconstructed from ratings. Custom templates, media, filtered decks and suspended cards are unsupported. Confirm the preview before importing. A batch is one undo step.
+Create a deck, then open Add for basic or cloze cards. Use Group decks to study several top-level decks together. Studying the parent or a child updates the same cards. Deleting a parent promotes its children and deletes only notes stored directly in the parent.
 
-Press Space outside text fields to reveal a card and 1 through 4 to rate it. Study ahead is an ungraded practice pass. Settings changes desired retention for future reviews. Stats counts every active rating, including learning steps.
+Import file maps two columns from CSV, TSV or text. Anki packages support up to 128 MB and 50,000 cards. Check the preview before confirming. Anche reuses matching deck paths and skips previously imported notes. Import is one undo step. Tags, suspension, review logs and common media are retained. Filtered cards return to their source deck. FSRS memory is estimated from rating history. Custom templates are converted to study text. Scripts, custom styling and interactive add-ons do not run. Undo removes the imported rows but leaves cached media on disk.
+
+Press Space outside text fields to reveal a card and 1 through 4 to rate it. Study ahead is an ungraded practice pass. Settings changes desired retention for future reviews. Stats can cover the entire collection, a parent or a child. Recall includes learning steps. True retention uses the first attempt per card per study day, excluding learning. Study days start at 4 am local time. Timing averages use only reviews with recorded durations.
 
 Claude uses the signed-in local Claude Code executable. It receives recent conversation turns and proposes basic cards for approval. Local review works without an AI provider.
 

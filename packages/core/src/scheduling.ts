@@ -122,3 +122,16 @@ export function studyDayEnds({ now, days }: { now: Date; days: number }): Date[]
 		return end;
 	});
 }
+
+export function memorySnapshot(schedule: Schedule, now: Date) {
+	const card = toFsrsCard(schedule);
+	if (!card.lastReviewAt || !card.stability) return null;
+	return {
+		difficulty: card.difficulty,
+		stability: card.stability,
+		recall: scheduler.model.forgettingCurve(
+			card,
+			Math.max(0, (now.getTime() - card.lastReviewAt.getTime()) / 86400000),
+		),
+	};
+}

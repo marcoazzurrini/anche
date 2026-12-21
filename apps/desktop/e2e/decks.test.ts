@@ -251,7 +251,7 @@ test("random editing and focus changes never reveal an answer before the user as
 
 test("an archive is previewed before import, confirmed once and undone as a whole", async () => {
 	const { page } = app;
-	const home = page.getByRole("link", { name: "Decks" });
+	const home = page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Decks" });
 	const choose = async () => {
 		await home.click();
 		await page.getByRole("button", { name: "Import file" }).click();
@@ -268,6 +268,16 @@ test("an archive is previewed before import, confirmed once and undone as a whol
 	await page.getByRole("button", { name: /^Import 1 Anki card/ }).click();
 	await page.getByText(/Imported ·/).waitFor();
 	await home.click();
+	await deckRow("Geography").waitFor();
+	await page.getByRole("button", { name: "Group decks" }).click();
+	await dialog().getByLabel("Parent deck").fill("Interview Prep");
+	for (const name of ["Spanish", "Geography"]) await dialog().getByRole("checkbox", { name }).check();
+	await dialog().getByRole("button", { name: "Create parent" }).click();
+	await deckRow("Interview Prep").waitFor();
+	await openDeck("Interview Prep");
+	await home.click();
+	await page.keyboard.press("Meta+z");
+	await deckRow("Interview Prep").waitFor({ state: "detached" });
 	await deckRow("Geography").waitFor();
 	await page.keyboard.press("Meta+z");
 	await deckRow("Geography").waitFor({ state: "detached" });

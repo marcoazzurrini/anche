@@ -34,8 +34,9 @@ const testReview =
 const rpc = BrowserView.defineRPC<AncheRPC>({
 	handlers: {
 		requests: {
-			...archives(anche),
+			...archives(anche, dataDirectory),
 			appVersion: () => Updater.localInfo.version(),
+			statistics: ({ deckId, days }) => anche.statistics(deckId ? DeckId.parse(deckId) : undefined, days),
 			reviews: () => anche.reviews(),
 			retention: async (input) => {
 				if (input.percent !== undefined) {
