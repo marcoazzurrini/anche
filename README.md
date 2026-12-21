@@ -51,7 +51,7 @@ Claude uses the signed-in local Claude Code executable. It receives recent conve
 
 ### Spoken answers and grading
 
-During review, press ⌘⇧R or Record answer to begin and again to stop. Escape discards the take. macOS requests microphone access on first use. A take is limited to two minutes. English transcription uses local whisper.cpp. The editable transcript is appended to the draft. Audio is held in a private temporary directory and removed on completion or cancellation. The recording never goes to the grader.
+During review, press ⌘⇧R or click the microphone inside the answer field to begin. Use the same shortcut or click the stop icon to finish. Escape discards the take. macOS requests microphone access on first use. A take is limited to two minutes. English transcription uses local whisper.cpp. The editable transcript is appended to the draft. Audio is held in a private temporary directory and removed on completion or cancellation. The recording never goes to the grader.
 
 Install whisper-cli and place the English-capable whisper.cpp model at `~/.cache/whisper-cpp/ggml-large-v3-turbo-q5_0.bin`, or set `ANCHE_WHISPER_CLI` and `ANCHE_WHISPER_MODEL` in the app environment. The macOS build uses swiftc and AVFoundation.
 

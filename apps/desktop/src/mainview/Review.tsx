@@ -1,6 +1,8 @@
 import { Face } from "./Face.tsx";
 import type { Rating } from "@anche/core";
-import { Button } from "@anche/ui";
+import { Button, IconButton } from "@anche/ui";
+import { Mic, Square } from "lucide-react";
+import { tokens as t } from "@anche/ui/tokens.stylex";
 import * as sx from "@stylexjs/stylex";
 import { useQuery } from "@tanstack/react-query";
 import { useParams, useNavigate } from "@tanstack/react-router";
@@ -10,6 +12,31 @@ import { useDecks, useExecute, useNotes } from "./queries.ts";
 import { Page, styles as s } from "./workspace.tsx";
 import { useVoice } from "./useVoice.ts";
 import type { Feedback, StudyCardMessage } from "../shared/rpc.ts";
+const review = sx.create({
+	page: {
+		width: "min(1120px, 90%)",
+		margin: "0 auto",
+		paddingBlock: "clamp(24px, 6vh, 96px)",
+		display: "grid",
+		gap: 24,
+		gridTemplateColumns: "minmax(0, 1fr)",
+	},
+	title: { fontSize: 36 },
+	card: { padding: "clamp(20px, 3vw, 48px)", boxShadow: t.shadowCard },
+	input: { position: "relative" },
+	answer: {
+		display: "block",
+		paddingRight: 60,
+		minHeight: 88,
+		borderWidth: 1,
+		borderStyle: "solid",
+		borderColor: t.lineStrong,
+		outline: "none",
+		boxShadow: { default: null, ":focus-visible": t.shadowFocus },
+	},
+	mic: { position: "absolute", bottom: 12, right: 12 },
+	recording: { backgroundColor: t.dangerSoft, borderRadius: t.rFull },
+});
 const grades: Rating[] = ["again", "hard", "good", "easy"];
 function interval(ms: number) {
 	const minutes = Math.max(1, Math.round(ms / 60000));
@@ -34,56 +61,46 @@ export function Review() {
 	});
 	const exit = () => void navigate({ to: "/" });
 	return (
-		<Page
-			title="Review"
-			actions={
-				<div {...sx.props(s.row)}>
-					{deck?.name}
-					{deck && (
-						<>
-							<span {...sx.props(s.badge)}>{session.answers.length} reviewed</span>
-							<span {...sx.props(s.muted)}>
-								{deck.due.new} new · {deck.due.learning} learning · {deck.due.review} due
-							</span>
-						</>
-					)}
+		<div {...sx.props(s.scroll)}>
+			<section {...sx.props(review.page)}>
+				<header {...sx.props(s.spread)}>
+					<h1 {...sx.props(s.title, review.title)}>Review</h1>
 					<Button onClick={exit}>End session</Button>
-				</div>
-			}
-		>
-			{next.isError ? (
-				"Could not load this card."
-			) : next.data === null ? (
-				<div {...sx.props(s.panel)}>
-					<h2>Session complete</h2>
-					<strong>
-						{session.answers.length} reviews in {interval(Math.max(0, next.dataUpdatedAt - session.at))}
-					</strong>
-					<div {...sx.props(s.grid)}>
-						{grades.map((g) => (
-							<div key={g} {...sx.props(s.panel)}>
-								{g.toUpperCase()}
-								<strong>{session.answers.filter((x) => x === g).length}</strong>
-							</div>
-						))}
+				</header>
+				{next.isError ? (
+					"Could not load this card."
+				) : next.data === null ? (
+					<div {...sx.props(s.panel)}>
+						<h2>Session complete</h2>
+						<strong>
+							{session.answers.length} reviews in {interval(Math.max(0, next.dataUpdatedAt - session.at))}
+						</strong>
+						<div {...sx.props(s.grid)}>
+							{grades.map((g) => (
+								<div key={g} {...sx.props(s.panel)}>
+									{g.toUpperCase()}
+									<strong>{session.answers.filter((x) => x === g).length}</strong>
+								</div>
+							))}
+						</div>
+						<span>Nothing due right now. Learning cards may return later today.</span>
+						<Button variant="primary" onClick={exit}>
+							Back to decks
+						</Button>
 					</div>
-					<span>Nothing due right now. Learning cards may return later today.</span>
-					<Button variant="primary" onClick={exit}>
-						Back to decks
-					</Button>
-				</div>
-			) : next.data ? (
-				<Question
-					source={decks?.find((d) => d.id === next.data?.deckId)?.name ?? ""}
-					onRate={(rating) => start((prev) => ({ ...prev, answers: [...prev.answers, rating] }))}
-					key={next.data.id}
-					card={next.data}
-					at={next.dataUpdatedAt}
-				/>
-			) : (
-				"Loading…"
-			)}
-		</Page>
+				) : next.data ? (
+					<Question
+						source={decks?.find((d) => d.id === next.data?.deckId)?.name ?? ""}
+						onRate={(rating) => start((prev) => ({ ...prev, answers: [...prev.answers, rating] }))}
+						key={next.data.id}
+						card={next.data}
+						at={next.dataUpdatedAt}
+					/>
+				) : (
+					"Loading…"
+				)}
+			</section>
+		</div>
 	);
 }
 function Question({
@@ -183,7 +200,7 @@ function Question({
 	});
 	return (
 		<>
-			<article {...sx.props(s.panel)}>
+			<article {...sx.props(s.panel, review.card)}>
 				<div {...sx.props(s.spread)}>
 					<span {...sx.props(s.badge)}>{source}</span>
 					<span {...sx.props(s.muted)}>Question</span>
@@ -213,43 +230,44 @@ function Question({
 					</>
 				) : (
 					<>
-						<label>
-							Your answer
-							<textarea
-								{...sx.props(s.field)}
-								rows={4}
-								value={draft}
-								disabled={checking || voice.busy}
-								placeholder="Type what you remember, or reveal the answer."
-								onChange={(e) => setDraft(e.target.value)}
-							/>
-						</label>
-						<div {...sx.props(s.row)}>
-							<Button
-								disabled={checking || voice.phase === "starting" || voice.phase === "transcribing"}
-								keyHint="⌘⇧R"
-								onClick={() => void voice.toggle()}
-							>
-								{voice.phase === "recording"
-									? "Stop recording"
-									: voice.phase === "starting"
-										? "Opening microphone…"
-										: voice.phase === "transcribing"
-											? "Transcribing…"
-											: "Record answer"}
-							</Button>
-							{voice.busy && (
+						<div>
+							<label htmlFor="review-answer">Your answer</label>
+							<div {...sx.props(review.input)}>
+								<textarea
+									id="review-answer"
+									{...sx.props(s.field, review.answer)}
+									rows={4}
+									value={draft}
+									disabled={checking || voice.busy}
+									placeholder="Type what you remember, or reveal the answer."
+									onChange={(e) => setDraft(e.target.value)}
+								/>
+								<div {...sx.props(review.mic, voice.phase === "recording" && review.recording)}>
+									<IconButton
+										icon={voice.phase === "recording" ? Square : Mic}
+										label={voice.phase === "recording" ? "Stop recording (⌘⇧R)" : "Record answer (⌘⇧R)"}
+										aria-keyshortcuts="Meta+Shift+R"
+										disabled={checking || voice.phase === "starting" || voice.phase === "transcribing"}
+										onClick={() => void voice.toggle()}
+									/>
+								</div>
+							</div>
+						</div>
+						{voice.busy && (
+							<div {...sx.props(s.row)}>
+								<span role="status">
+									{voice.phase === "recording"
+										? "Recording · " + voice.elapsed + "s / 120s"
+										: voice.phase === "starting"
+											? "Opening microphone…"
+											: "Transcribing…"}
+								</span>
 								<Button onClick={voice.cancel} keyHint="Esc">
 									Discard
 								</Button>
-							)}
-							{voice.phase === "recording" && <strong>Recording · {voice.elapsed}s / 120s</strong>}
-							{voice.error && <span role="alert">{voice.error}</span>}
-						</div>
-						<div {...sx.props(s.muted)}>
-							Whisper transcribes English on this Mac. Edit the transcript before checking. Check answer sends the card
-							and your answer to OpenRouter{grader.data ? " · " + grader.data : ""}. Show answer stays local.
-						</div>
+							</div>
+						)}
+						{voice.error && <span role="alert">{voice.error}</span>}
 					</>
 				)}
 			</article>
@@ -277,6 +295,7 @@ function Question({
 						size="lg"
 						variant="primary"
 						disabled={!draft.trim() || checking || voice.busy || !grader.data}
+						title={grader.data ? "Check with " + grader.data + " via OpenRouter" : undefined}
 						onClick={() => void reveal()}
 						keyHint="⌘↵"
 					>
