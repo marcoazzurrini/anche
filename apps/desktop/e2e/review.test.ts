@@ -10,6 +10,17 @@ test("voice can be discarded, edited and graded without committing a suggested r
 		const button = (name: RegExp) => page.getByRole("button", { name });
 		await button(/^Study Cities/).click();
 		const answer = page.getByRole("textbox", { name: "Your answer" });
+		await answer.waitFor();
+		const mic = button(/Record answer/);
+		expect(await mic.innerText()).toBe("");
+		expect(await page.getByText(/Whisper transcribes|0 reviewed/).count()).toBe(0);
+		const box = await answer.boundingBox(),
+			icon = await mic.boundingBox();
+		if (!box || !icon) throw new Error("Missing answer field or microphone");
+		expect(icon.x).toBeGreaterThan(box.x);
+		expect(icon.y).toBeGreaterThan(box.y);
+		expect(icon.x + icon.width).toBeLessThan(box.x + box.width);
+		expect(icon.y + icon.height).toBeLessThan(box.y + box.height);
 		await answer.fill("Well");
 		await button(/Record answer/).click();
 		await button(/Discard/).click();
