@@ -105,6 +105,11 @@ export type ReviewHistory = {
 	lapses: number;
 };
 
+export function studyHistory(schedule: Schedule) {
+	const card = toFsrsCard(schedule);
+	return { status: schedule.status, seen: card.reps, lastSeen: card.lastReviewAt?.getTime() ?? null };
+}
+
 export function reviewHistory(schedule: Schedule): ReviewHistory {
 	const { scheduledDays, lapses } = SavedMemory.parse(schedule.memory);
 	return { intervalDays: scheduledDays, lapses };

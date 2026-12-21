@@ -1,6 +1,7 @@
 import { Face } from "./Face.tsx";
-import type { Rating } from "@anche/core";
-import { Button, IconButton } from "@anche/ui";
+import { SessionBar, StateDot } from "./SessionBar.tsx";
+import type { Rating, DeckSummary } from "@anche/core";
+import { Button, IconButton, Kbd } from "@anche/ui";
 import { Mic, Square } from "lucide-react";
 import { tokens as t } from "@anche/ui/tokens.stylex";
 import * as sx from "@stylexjs/stylex";
@@ -12,32 +13,77 @@ import { useDecks, useExecute, useNotes } from "./queries.ts";
 import { Page, styles as s } from "./workspace.tsx";
 import { useVoice } from "./useVoice.ts";
 import type { Feedback, StudyCardMessage } from "../shared/rpc.ts";
+const grades: Rating[] = ["again", "hard", "good", "easy"];
 const review = sx.create({
 	page: {
-		width: "min(1120px, 90%)",
+		width: "min(1120px, calc(100% - 32px))",
 		margin: "0 auto",
-		paddingBlock: "clamp(24px, 6vh, 96px)",
-		display: "grid",
-		gap: 24,
-		gridTemplateColumns: "minmax(0, 1fr)",
+		minHeight: "100%",
+		boxSizing: "border-box",
+		paddingBottom: 28,
+		display: "flex",
+		flexDirection: "column",
+		containerType: "inline-size",
 	},
-	title: { fontSize: 36 },
-	card: { padding: "clamp(20px, 3vw, 48px)", boxShadow: t.shadowCard },
-	input: { position: "relative" },
+	card: {
+		display: "flex",
+		flexDirection: "column",
+		gap: 28,
+		paddingBlock: "clamp(28px, calc(12vh - 68px), 64px) 32px",
+		flexGrow: 1,
+	},
+	prompt: {
+		display: "grid",
+		gap: 14,
+		borderBottomWidth: 1,
+		borderBottomColor: t.lineStrong,
+		borderBottomStyle: "solid",
+		paddingBottom: 28,
+	},
+	question: { fontSize: "clamp(26px,3.2vw,40px)", fontWeight: 600, marginBlock: 0, lineHeight: 1.2 },
+	label: { fontSize: 12, textTransform: "uppercase", fontWeight: 600, letterSpacing: "0.08em", color: t.text2 },
+	history: { display: "flex", alignItems: "center", gap: 6, fontSize: 13, fontWeight: 500, color: t.text2 },
+	input: { position: "relative", marginTop: 12 },
 	answer: {
 		display: "block",
-		paddingRight: 60,
-		minHeight: 88,
+		padding: "22px 64px 22px 24px",
+		minHeight: 130,
+		height: "clamp(156px, calc(29vh - 58px),260px)",
+		marginTop: 0,
+		fontSize: 20,
+		borderRadius: 20,
 		borderWidth: 1,
 		borderStyle: "solid",
 		borderColor: t.lineStrong,
 		outline: "none",
-		boxShadow: { default: null, ":focus-visible": t.shadowFocus },
+		boxShadow: { default: t.shadowCard, ":focus": t.shadowFocus },
 	},
-	mic: { position: "absolute", bottom: 12, right: 12 },
+	mic: { position: "absolute", bottom: 14, right: 14 },
 	recording: { backgroundColor: t.dangerSoft, borderRadius: t.rFull },
+	actions: { display: "grid", justifyItems: "center", gap: 14 },
+	buttons: {
+		display: "flex",
+		justifyContent: "center",
+		alignItems: "center",
+		flexWrap: "wrap",
+		gap: 10,
+		width: "100%",
+	},
+	primary: { display: "grid", width: "min(320px,100%)" },
+	keys: {
+		display: "flex",
+		justifyContent: "center",
+		alignItems: "center",
+		flexWrap: "wrap",
+		gap: 12,
+		color: t.text2,
+		fontSize: 14,
+	},
 });
-const grades: Rating[] = ["again", "hard", "good", "easy"];
+function lastSeen(at: number, last: number) {
+	const days = Math.max(0, Math.floor((at - last) / 86400000));
+	return days === 0 ? "today" : days === 1 ? "yesterday" : days + " days ago";
+}
 function interval(ms: number) {
 	const minutes = Math.max(1, Math.round(ms / 60000));
 	return minutes < 60
@@ -60,15 +106,20 @@ export function Review() {
 		gcTime: 0,
 	});
 	const exit = () => void navigate({ to: "/" });
+	useEffect(() => {
+		function undoReview() {
+			start((prev) => ({ ...prev, answers: prev.answers.slice(0, -1) }));
+		}
+		window.addEventListener("anche:review-undone", undoReview);
+		return () => window.removeEventListener("anche:review-undone", undoReview);
+	}, []);
 	return (
 		<div {...sx.props(s.scroll)}>
 			<section {...sx.props(review.page)}>
-				<header {...sx.props(s.spread)}>
-					<h1 {...sx.props(s.title, review.title)}>Review</h1>
-					<Button onClick={exit}>End session</Button>
-				</header>
 				{next.isError ? (
-					"Could not load this card."
+					<div>
+						Could not load this card. <Button onClick={exit}>Back to decks</Button>
+					</div>
 				) : next.data === null ? (
 					<div {...sx.props(s.panel)}>
 						<h2>Session complete</h2>
@@ -88,8 +139,12 @@ export function Review() {
 							Back to decks
 						</Button>
 					</div>
-				) : next.data ? (
+				) : next.data && deck ? (
 					<Question
+						deck={deck}
+						start={session.at}
+						done={session.answers.length}
+						exit={exit}
 						source={decks?.find((d) => d.id === next.data?.deckId)?.name ?? ""}
 						onRate={(rating) => start((prev) => ({ ...prev, answers: [...prev.answers, rating] }))}
 						key={next.data.id}
@@ -104,17 +159,27 @@ export function Review() {
 	);
 }
 function Question({
+	deck,
+	start,
+	done,
+	exit,
 	card,
 	at,
 	source,
 	onRate,
 }: {
+	deck: DeckSummary;
+	start: number;
+	done: number;
+	exit: () => void;
+
 	source: string;
 	onRate: (r: Rating) => void;
 	card: StudyCardMessage;
 	at: number;
 }) {
 	const execute = useExecute();
+	const [presented] = useState(at);
 	const [draft, setDraft] = useState("");
 	const [shown, show] = useState(false);
 	const [feedback, setFeedback] = useState<Feedback | null>(null);
@@ -134,7 +199,7 @@ function Question({
 				.mutateAsync({
 					kind: "reviewCard",
 					cardId: card.id,
-					duration: Math.min(3600000, Math.max(0, Date.now() - at)),
+					duration: Math.min(3600000, Math.max(0, Date.now() - presented)),
 					rating,
 				})
 				.then((r) => {
@@ -158,8 +223,18 @@ function Question({
 	}
 	useEffect(() => {
 		function key(e: KeyboardEvent) {
-			if (e.repeat || e.defaultPrevented) return;
-			if (!shown && !checking && e.metaKey && e.shiftKey && e.code === "KeyR") {
+			if (
+				e.repeat ||
+				e.defaultPrevented ||
+				document.querySelector('[data-review-editor],[role="menu"]') ||
+				(e.target instanceof Element && e.target.closest('[role="dialog"],[role="menu"],aside'))
+			)
+				return;
+			if (e.key === "Escape" && !voice.busy) {
+				exit();
+				return;
+			}
+			if (!shown && !checking && e.metaKey && ((e.shiftKey && e.code === "KeyR") || e.code === "KeyD")) {
 				e.preventDefault();
 				void voice.toggle();
 				return;
@@ -190,7 +265,7 @@ function Question({
 				return;
 			const rating = grades[Number(e.key) - 1];
 			if (shown && rating) rate(rating);
-			if (!shown && e.key === " " && !(e.target instanceof HTMLButtonElement)) {
+			if (!shown && (e.key === " " || e.key === "?") && !(e.target instanceof HTMLButtonElement)) {
 				e.preventDefault();
 				revealLocally();
 			}
@@ -200,14 +275,33 @@ function Question({
 	});
 	return (
 		<>
-			<article {...sx.props(s.panel, review.card)}>
-				<div {...sx.props(s.spread)}>
-					<span {...sx.props(s.badge)}>{source}</span>
-					<span {...sx.props(s.muted)}>Question</span>
+			<SessionBar
+				deck={deck}
+				start={start}
+				done={done}
+				exit={exit}
+				card={card}
+				locked={checking || voice.busy || execute.isPending}
+			/>
+			<article {...sx.props(review.card)}>
+				<div {...sx.props(review.prompt)}>
+					<div {...sx.props(s.spread)}>
+						<span {...sx.props(review.label)}>{source}</span>
+						<span {...sx.props(review.history)}>
+							<StateDot status={card.history.status} />
+							{card.history.status.charAt(0).toUpperCase() + card.history.status.slice(1)}
+							{card.history.lastSeen !== null &&
+								" · seen " +
+									card.history.seen +
+									(card.history.seen === 1 ? " time" : " times") +
+									" · last seen " +
+									lastSeen(at, card.history.lastSeen)}
+						</span>
+					</div>
+					<h2 {...sx.props(s.question, review.question)}>
+						<Face text={card.question} />
+					</h2>
 				</div>
-				<h2 {...sx.props(s.question)}>
-					<Face text={card.question} />
-				</h2>
 				{shown ? (
 					<>
 						<div {...sx.props(s.muted)}>Answer</div>
@@ -231,7 +325,12 @@ function Question({
 				) : (
 					<>
 						<div>
-							<label htmlFor="review-answer">Your answer</label>
+							<div {...sx.props(s.spread)}>
+								<label htmlFor="review-answer" {...sx.props(review.label)}>
+									Your answer
+								</label>
+								<span {...sx.props(review.history)}>A model grades what you write against the card.</span>
+							</div>
 							<div {...sx.props(review.input)}>
 								<textarea
 									id="review-answer"
@@ -239,14 +338,14 @@ function Question({
 									rows={4}
 									value={draft}
 									disabled={checking || voice.busy}
-									placeholder="Type what you remember, or reveal the answer."
+									placeholder="Type what you remember, or dictate it."
 									onChange={(e) => setDraft(e.target.value)}
 								/>
 								<div {...sx.props(review.mic, voice.phase === "recording" && review.recording)}>
 									<IconButton
 										icon={voice.phase === "recording" ? Square : Mic}
-										label={voice.phase === "recording" ? "Stop recording (⌘⇧R)" : "Record answer (⌘⇧R)"}
-										aria-keyshortcuts="Meta+Shift+R"
+										label={voice.phase === "recording" ? "Stop recording (⌘D)" : "Record answer (⌘D)"}
+										aria-keyshortcuts="Meta+D Meta+Shift+R"
 										disabled={checking || voice.phase === "starting" || voice.phase === "transcribing"}
 										onClick={() => void voice.toggle()}
 									/>
@@ -287,20 +386,27 @@ function Question({
 					))}
 				</div>
 			) : (
-				<div {...sx.props(s.spread)}>
-					<Button onClick={revealLocally} keyHint="Space">
-						{checking ? "Skip grading" : "Show answer"}
-					</Button>
-					<Button
-						size="lg"
-						variant="primary"
-						disabled={!draft.trim() || checking || voice.busy || !grader.data}
-						title={grader.data ? "Check with " + grader.data + " via OpenRouter" : undefined}
-						onClick={() => void reveal()}
-						keyHint="⌘↵"
-					>
-						{checking ? "Grading…" : "Check answer"}
-					</Button>
+				<div {...sx.props(review.actions)}>
+					<div {...sx.props(review.buttons)}>
+						<Button size="lg" variant="ghost" onClick={revealLocally} keyHint="?">
+							{checking ? "Skip grading" : "I don't know"}
+						</Button>
+						<div {...sx.props(review.primary)}>
+							<Button
+								size="lg"
+								variant="primary"
+								disabled={!draft.trim() || checking || voice.busy || !grader.data}
+								title={grader.data ? "Check with " + grader.data + " via OpenRouter" : undefined}
+								onClick={() => void reveal()}
+								keyHint="⌘↵"
+							>
+								{checking ? "Grading…" : "Check answer"}
+							</Button>
+						</div>
+					</div>
+					<div {...sx.props(review.keys)}>
+						<Kbd>⌘↵</Kbd>Check · <Kbd>⌘D</Kbd>Dictate · <Kbd>?</Kbd>I don't know · <Kbd>Esc</Kbd>End session
+					</div>
 				</div>
 			)}
 			{(execute.isError || execute.data?.kind === "rejected") && <p role="alert">Could not save your rating.</p>}

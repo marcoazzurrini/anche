@@ -54,6 +54,10 @@ export function useUndo() {
 	const queryClient = useQueryClient();
 	return useMutation({
 		mutationFn: () => collection.undo({}),
-		onSuccess: () => queryClient.invalidateQueries({ queryKey: [COLLECTION] }),
+		onSuccess: (result) => {
+			if (result.kind === "undone" && result.summary.startsWith("Review card as "))
+				window.dispatchEvent(new Event("anche:review-undone"));
+			return queryClient.invalidateQueries({ queryKey: [COLLECTION] });
+		},
 	});
 }

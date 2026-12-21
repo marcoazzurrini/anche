@@ -22,6 +22,7 @@ import {
 	previewDueDates,
 	reschedule,
 	reviewHistory,
+	studyHistory,
 	studyDayEnds,
 } from "./scheduling.ts";
 
@@ -47,6 +48,9 @@ export type DeckSummary = {
 
 /** A card to study now. */
 export type StudyCard = CardView & {
+	history: ReturnType<typeof studyHistory>;
+	tags: string;
+	content: NoteContent;
 	noteId: NoteId;
 	deckId: DeckId;
 	/** When the card would next be due for each rating the user could give. */
@@ -581,6 +585,9 @@ export function openAnche(options: AncheOptions): Anche {
 				noteId: NoteId.parse(row.note.id),
 				deckId: DeckId.parse(row.note.deckId),
 				...face,
+				history: studyHistory(schedule),
+				tags: row.note.tags,
+				content: NoteContent.parse(row.note.content),
 				dueAfter: previewDueDates({ schedule, now: at }, engine),
 			};
 		},
