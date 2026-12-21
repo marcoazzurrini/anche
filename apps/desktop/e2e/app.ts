@@ -103,6 +103,7 @@ export async function launchApp({ seed, archive }: LaunchOptions = {}): Promise<
 		env: {
 			...process.env,
 			ANCHE_DEBUG_PORT: String(port),
+			ANCHE_TEST_REVIEW: "1",
 			ANCHE_DATA_DIR: dataDirectory,
 			ANCHE_E2E_HIDDEN: process.env["ANCHE_E2E_SHOW"] === "1" ? "0" : "1",
 			...seedEnvironment,

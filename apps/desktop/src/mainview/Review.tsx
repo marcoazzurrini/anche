@@ -3,11 +3,12 @@ import { Button } from "@anche/ui";
 import * as sx from "@stylexjs/stylex";
 import { useQuery } from "@tanstack/react-query";
 import { useParams, useNavigate } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import { collection } from "./collection.ts";
 import { useDecks, useExecute, useNotes } from "./queries.ts";
 import { Page, styles as s } from "./workspace.tsx";
-import type { StudyCardMessage } from "../shared/rpc.ts";
+import { useVoice } from "./useVoice.ts";
+import type { Feedback, StudyCardMessage } from "../shared/rpc.ts";
 const grades: Rating[] = ["again", "hard", "good", "easy"];
 function interval(ms: number) {
 	const minutes = Math.max(1, Math.round(ms / 60000));
@@ -60,19 +61,29 @@ function Question({ card, at }: { card: StudyCardMessage; at: number }) {
 	const execute = useExecute();
 	const [draft, setDraft] = useState("");
 	const [shown, show] = useState(false);
-	const [feedback, setFeedback] = useState("");
+	const [feedback, setFeedback] = useState<Feedback | null>(null);
+	const grader = useQuery({ queryKey: ["grader"], queryFn: () => collection.grader({}) });
+	const voice = useVoice((text) => setDraft((previous) => [previous.trim(), text].filter(Boolean).join(" ")));
+	const skipped = useRef(false);
+	function revealLocally() {
+		skipped.current = true;
+		voice.cancel();
+		setFeedback(null);
+		show(true);
+	}
 	const [checking, check] = useState(false);
 	function rate(rating: Rating) {
 		if (shown && !execute.isPending) execute.mutate({ kind: "reviewCard", cardId: card.id, rating });
 	}
 	async function reveal() {
-		if (checking) return;
+		if (checking || voice.busy || shown || !grader.data) return;
 		if (draft.trim()) {
 			check(true);
 			try {
-				setFeedback(await collection.grade({ cardId: card.id, deckId: card.deckId, answer: draft }));
+				const result = await collection.grade({ cardId: card.id, deckId: card.deckId, answer: draft });
+				if (!skipped.current) setFeedback(result);
 			} catch {
-				setFeedback("Grade yourself.");
+				if (!skipped.current) setFeedback({ rating: null, model: "", reason: "Grade yourself." });
 			}
 			check(false);
 		}
@@ -80,6 +91,26 @@ function Question({ card, at }: { card: StudyCardMessage; at: number }) {
 	}
 	useEffect(() => {
 		function key(e: KeyboardEvent) {
+			if (e.repeat || e.defaultPrevented) return;
+			if (!shown && !checking && e.metaKey && e.shiftKey && e.code === "KeyR") {
+				e.preventDefault();
+				void voice.toggle();
+				return;
+			}
+			if (e.key === "Escape" && voice.busy) {
+				voice.cancel();
+				return;
+			}
+			if (!shown && e.metaKey && e.key === "Enter" && draft.trim()) {
+				e.preventDefault();
+				void reveal();
+				return;
+			}
+			if (shown && e.key === "Enter" && feedback?.rating && !(e.target instanceof HTMLButtonElement)) {
+				e.preventDefault();
+				rate(feedback.rating);
+				return;
+			}
 			if (
 				e.metaKey ||
 				e.ctrlKey ||
@@ -92,9 +123,9 @@ function Question({ card, at }: { card: StudyCardMessage; at: number }) {
 				return;
 			const rating = grades[Number(e.key) - 1];
 			if (shown && rating) rate(rating);
-			if (!shown && e.key === " ") {
+			if (!shown && e.key === " " && !(e.target instanceof HTMLButtonElement)) {
 				e.preventDefault();
-				show(true);
+				revealLocally();
 			}
 		}
 		document.addEventListener("keydown", key);
@@ -110,7 +141,18 @@ function Question({ card, at }: { card: StudyCardMessage; at: number }) {
 						<div {...sx.props(s.muted)}>Answer</div>
 						<div {...sx.props(s.copy)}>{card.answer}</div>
 						{draft && <div {...sx.props(s.copy)}>Your answer · {draft}</div>}
-						<div role="status">{feedback}</div>
+						{feedback && (
+							<div role="status" {...sx.props(s.panel)}>
+								<div {...sx.props(s.spread)}>
+									<strong>{feedback.rating ? "Suggested · " + feedback.rating.toUpperCase() : "Self-grade"}</strong>
+									<span {...sx.props(s.muted)}>{feedback.model}</span>
+								</div>
+								<div>{feedback.reason}</div>
+								{feedback.rating && (
+									<div {...sx.props(s.muted)}>Enter accepts the suggestion. Choose 1–4 to override.</div>
+								)}
+							</div>
+						)}
 					</>
 				) : (
 					<>
@@ -118,18 +160,38 @@ function Question({ card, at }: { card: StudyCardMessage; at: number }) {
 							Your answer
 							<textarea
 								{...sx.props(s.field)}
-								rows={5}
+								rows={4}
 								value={draft}
-								disabled={checking}
+								disabled={checking || voice.busy}
 								placeholder="Type what you remember, or reveal the answer."
 								onChange={(e) => setDraft(e.target.value)}
-								onKeyDown={(e) => {
-									if (e.metaKey && e.key === "Enter") void reveal();
-								}}
 							/>
 						</label>
+						<div {...sx.props(s.row)}>
+							<Button
+								disabled={checking || voice.phase === "starting" || voice.phase === "transcribing"}
+								keyHint="⌘⇧R"
+								onClick={() => void voice.toggle()}
+							>
+								{voice.phase === "recording"
+									? "Stop recording"
+									: voice.phase === "starting"
+										? "Opening microphone…"
+										: voice.phase === "transcribing"
+											? "Transcribing…"
+											: "Record answer"}
+							</Button>
+							{voice.busy && (
+								<Button onClick={voice.cancel} keyHint="Esc">
+									Discard
+								</Button>
+							)}
+							{voice.phase === "recording" && <strong>Recording · {voice.elapsed}s / 120s</strong>}
+							{voice.error && <span role="alert">{voice.error}</span>}
+						</div>
 						<div {...sx.props(s.muted)}>
-							Check answer sends this card and your response to OpenRouter if configured. Reveal locally with Space.
+							Whisper transcribes English on this Mac. Edit the transcript before checking. Check answer sends the card
+							and your answer to OpenRouter{grader.data ? " · " + grader.data : ""}. Show answer stays local.
 						</div>
 					</>
 				)}
@@ -139,7 +201,7 @@ function Question({ card, at }: { card: StudyCardMessage; at: number }) {
 					{grades.map((g, i) => (
 						<Button
 							size="lg"
-							variant={g === "good" ? "primary" : "secondary"}
+							variant={g === (feedback?.rating ?? "good") ? "primary" : "secondary"}
 							key={g}
 							keyHint={String(i + 1)}
 							disabled={execute.isPending}
@@ -151,13 +213,13 @@ function Question({ card, at }: { card: StudyCardMessage; at: number }) {
 				</div>
 			) : (
 				<div {...sx.props(s.spread)}>
-					<Button onClick={() => show(true)} keyHint="Space">
+					<Button onClick={revealLocally} keyHint="Space">
 						{checking ? "Skip grading" : "Show answer"}
 					</Button>
 					<Button
 						size="lg"
 						variant="primary"
-						disabled={!draft.trim() || checking}
+						disabled={!draft.trim() || checking || voice.busy || !grader.data}
 						onClick={() => void reveal()}
 						keyHint="⌘↵"
 					>

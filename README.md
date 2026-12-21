@@ -1,6 +1,6 @@
 # Anche
 
-A macOS flashcard app with FSRS scheduling, keyboard review, optional typed-answer grading and a Claude tutor.
+A macOS flashcard app with FSRS scheduling, keyboard review, optional spoken and typed answer grading and a Claude tutor.
 
 ## Layout
 
@@ -45,7 +45,19 @@ Create a deck, then open Add for basic or cloze cards. Get decks previews a star
 
 Press Space outside text fields to reveal a card and 1 through 4 to rate it. Study ahead is an ungraded practice pass. Settings changes desired retention for future reviews. Stats counts every active rating, including learning steps.
 
-Claude uses the signed-in local Claude Code executable. It receives recent conversation turns and proposes basic cards for approval. Check answer sends the current question, reference and response to OpenRouter when OPENROUTER_API_KEY is in the app environment. ANCHE_GRADER_MODEL overrides the default model. Local review needs neither provider.
+Claude uses the signed-in local Claude Code executable. It receives recent conversation turns and proposes basic cards for approval. Local review works without an AI provider.
+
+### Spoken answers and grading
+
+During review, press ⌘⇧R or Record answer to begin and again to stop. Escape discards the take. macOS requests microphone access on first use. A take is limited to two minutes. English transcription uses local whisper.cpp. The editable transcript is appended to the draft. Audio is held in a private temporary directory and removed on completion or cancellation. The recording never goes to the grader.
+
+Install whisper-cli and place the English-capable whisper.cpp model at `~/.cache/whisper-cpp/ggml-large-v3-turbo-q5_0.bin`, or set `ANCHE_WHISPER_CLI` and `ANCHE_WHISPER_MODEL` in the app environment. The macOS build uses swiftc and AVFoundation.
+
+Check answer (⌘Enter) sends the question, reference and submitted text to the indicated provider. Show answer skips submission. Enter accepts a suggestion and keys 1–4 override it. The model assesses completeness, accuracy, contradictions and effort. The app maps these to Again, Hard or Good. Easy is manual. Unclear answers and provider errors leave the rating to you.
+
+The OpenRouter Decisions API defaults to `typesafe/jev-1.16`. Supply `OPENROUTER_API_KEY` or a private `~/.config/anche/openrouter.key` file (mode 600). Override with `ANCHE_GRADER_MODEL` using a decision model such as `cloudflare/clef`, `cloudflare/clef-flash` or `cloudflare/clef-2`. No chat model fallback is used.
+
+To compare providers, run `bun apps/desktop/evaluate.ts typesafe/jev-1.16 cloudflare/clef-flash` with configured keys. This makes 18 billable synthetic requests per model. The examples exercise the rubric and are too small to estimate general accuracy.
 
 Run `bun run --filter @anche/desktop build` for the local Apple Silicon bundle and disk image. The verification guide is in `.cursor/skills/verify-anche/SKILL.md`.
 
