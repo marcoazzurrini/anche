@@ -1,3 +1,4 @@
+import { CodeBlock } from "./CodeBlock.tsx";
 import { useQuery } from "@tanstack/react-query";
 import { collection } from "./collection.ts";
 function Media({ file }: { file: string }) {
@@ -13,18 +14,17 @@ export function Face({ text }: { text: string }) {
 		<>
 			{text
 				.split(/(\[media:[a-f0-9]{64}\.\w+\]|```[\s\S]*?```|\*\*[^*]+\*\*|(?<!\w)\*(?=\S)[^*\n]+(?<!\s)\*(?!\w))/g)
-				.map((part, i) => {
+				.map((part, i, parts) => {
 					const key = part.slice(0, 12) + i;
 					if (/^\[media:[a-f0-9]{64}\.\w+\]$/.test(part)) return <Media key={key} file={part.slice(7, -1)} />;
 					if (part.startsWith("```") && part.length >= 6)
-						return (
-							<code key={key} style={{ display: "block", fontSize: "0.86em" }}>
-								{part.slice(3, -3)}
-							</code>
-						);
+						return <CodeBlock key={key} source={part.slice(3, -3)} />;
 					if (part.startsWith("**") && part.endsWith("**")) return <strong key={key}>{part.slice(2, -2)}</strong>;
 					if (part.startsWith("*") && part.endsWith("*") && part.length > 2)
 						return <em key={key}>{part.slice(1, -1)}</em>;
+					// The panel provides its own spacing in pre-wrapped prose.
+					if (parts[i - 1]?.startsWith("```")) part = part.replace(/^(?:[ \t]*\r?\n)+/, "");
+					if (parts[i + 1]?.startsWith("```")) part = part.replace(/(?:\r?\n[ \t]*)+$/, "");
 					return part;
 				})}
 		</>
