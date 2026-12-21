@@ -1,12 +1,12 @@
 import { useState, useEffect, useRef } from "react";
 import { collection } from "../collection.ts";
-import type { Reply, VisibleCard, ChatTitle } from "../../shared/rpc.ts";
+import type { Reply, VisibleCard } from "../../shared/rpc.ts";
 import { useDestination } from "../Library.tsx";
 import { useExecute } from "../queries.ts";
 import { Button, IconButton, text } from "@anche/ui";
 import { tokens } from "@anche/ui/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
-import { ArrowUp, AtSign, PanelRightClose, SquarePen } from "lucide-react";
+import { ArrowUp, AtSign, PanelRightClose } from "lucide-react";
 import { DRAG_REGION, NO_DRAG, withClass } from "./windowDrag.ts";
 
 const styles = stylex.create({
@@ -47,6 +47,7 @@ const styles = stylex.create({
 		backgroundColor: tokens.bgSurface,
 		boxShadow: `inset 0 0 0 1px ${tokens.lineStrong}, ${tokens.shadowCard}`,
 	},
+	preview: { minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", color: tokens.text2 },
 	context: { display: "flex", alignItems: "center", gap: 6, padding: "12px 12px 0" },
 	chip: {
 		display: "flex",
@@ -57,7 +58,8 @@ const styles = stylex.create({
 		borderRadius: tokens.rFull,
 		backgroundColor: tokens.bgMuted,
 		color: tokens.text2,
-		maxWidth: "100%",
+		maxWidth: "65%",
+		flexShrink: 0,
 		overflow: "hidden",
 		whiteSpace: "nowrap",
 	},
@@ -92,8 +94,7 @@ const styles = stylex.create({
 });
 
 export function AgentPanel({ card, onClose }: { card: VisibleCard | null; onClose: () => void }) {
-	const [id, choose] = useState("");
-	const [chats, list] = useState<ChatTitle[]>([]);
+	const [ready, setReady] = useState(false);
 	const log = useRef<HTMLDivElement>(null);
 	const [error, fail] = useState("");
 	const { deck, select } = useDestination();
@@ -102,16 +103,13 @@ export function AgentPanel({ card, onClose }: { card: VisibleCard | null; onClos
 	const [history, update] = useState<string[]>([]);
 	const [cards, propose] = useState<Reply["cards"]>([]);
 	useEffect(() => {
-		if (id) return;
+		if (ready) return;
 		let current = true;
 		async function restore() {
-			const items = await collection.chats({});
-			const last = items[0];
-			const messages = last ? await collection.transcript({ id: last.id }) : [];
+			const messages = await collection.transcript({});
 			if (current) {
-				list(items);
 				update(messages);
-				choose(last?.id ?? crypto.getRandomValues(new Uint32Array(4)).join("-"));
+				setReady(true);
 			}
 		}
 		void restore().catch(() => {
@@ -120,28 +118,13 @@ export function AgentPanel({ card, onClose }: { card: VisibleCard | null; onClos
 		return () => {
 			current = false;
 		};
-	}, [id]);
+	}, [ready]);
 	const execute = useExecute();
 	useEffect(() => {
 		if ((history.length || busy) && log.current) log.current.scrollTop = log.current.scrollHeight;
 	}, [history, busy]);
-	async function switchChat(next: string) {
-		wait(true);
-		fail("");
-		try {
-			const messages = next ? await collection.transcript({ id: next }) : [];
-			update(messages);
-			choose(next || crypto.getRandomValues(new Uint32Array(4)).join("-"));
-			propose([]);
-			set("");
-		} catch {
-			fail("Could not open this chat.");
-		} finally {
-			wait(false);
-		}
-	}
 	async function send() {
-		if (!id || !draft.trim() || busy) return;
+		if (!ready || !draft.trim() || busy) return;
 		fail("");
 		const conversation = [...history, "You · " + draft];
 		update(conversation);
@@ -149,13 +132,9 @@ export function AgentPanel({ card, onClose }: { card: VisibleCard | null; onClos
 		wait(true);
 		propose([]);
 		try {
-			const reply = await collection.ask({ id, prompt: draft, card });
+			const reply = await collection.ask({ prompt: draft, card });
 			update([...conversation, "Claude · " + reply.message]);
 			propose(reply.cards);
-			list([
-				{ id, title: chats.find((c) => c.id === id)?.title ?? draft.slice(0, 55) },
-				...chats.filter((c) => c.id !== id),
-			]);
 		} catch {
 			update(history);
 			set(draft);
@@ -171,43 +150,15 @@ export function AgentPanel({ card, onClose }: { card: VisibleCard | null; onClos
 			{...stylex.props(styles.panel)}
 		>
 			<header {...withClass(stylex.props(styles.header), DRAG_REGION)}>
-				<div {...withClass(stylex.props(styles.title), NO_DRAG)}>
-					<select
-						aria-label="Chat history"
-						value={id}
-						disabled={busy || !!draft || !!cards.length}
-						onChange={(e) => void switchChat(e.target.value)}
-						style={{
-							maxWidth: "min(320px, 24vw)",
-							color: "inherit",
-							background: "transparent",
-							border: 0,
-							font: "inherit",
-						}}
-					>
-						{!chats.some((c) => c.id === id) && <option value={id}>New chat</option>}
-						{chats.map((c) => (
-							<option key={c.id} value={c.id}>
-								{c.title}
-							</option>
-						))}
-					</select>
-				</div>
+				<h2 {...stylex.props(text.labelStrong, styles.title)}>Claude</h2>
 				<span {...stylex.props(styles.spacer)} />
 				<div {...withClass(stylex.props(styles.actions), NO_DRAG)}>
-					<IconButton
-						icon={SquarePen}
-						label="New chat"
-						size="sm"
-						disabled={busy || !id || !!draft}
-						onClick={() => void switchChat("")}
-					/>
 					<IconButton icon={PanelRightClose} label="Close agent panel" size="sm" onClick={onClose} />
 				</div>
 			</header>
 			<div {...stylex.props(styles.thread)} role="log" ref={log}>
 				{history.length === 0
-					? "Claude sees the current card when you send a message and can search your decks, check progress and suggest cards. Chats are saved on this Mac."
+					? "Claude sees the current card when you send a message and can search your decks, check progress and suggest cards. This conversation is saved on this Mac."
 					: history.join("\n\n")}
 				{error && <p role="alert">{error}</p>}
 				{busy && <p>Thinking…</p>}
@@ -254,6 +205,11 @@ export function AgentPanel({ card, onClose }: { card: VisibleCard | null; onClos
 								? card.deck + (card.answer !== undefined ? " · Question and answer" : " · Question only")
 								: "Collection"}
 						</span>
+						{card && (
+							<span {...stylex.props(text.caption, styles.preview)} title={card.question}>
+								{card.question}
+							</span>
+						)}
 					</div>
 					<textarea
 						aria-label="Message to the agent"
@@ -273,7 +229,7 @@ export function AgentPanel({ card, onClose }: { card: VisibleCard | null; onClos
 						<button
 							type="button"
 							aria-label="Send"
-							disabled={!id || !draft.trim()}
+							disabled={!ready || !draft.trim()}
 							onClick={() => void send()}
 							{...stylex.props(styles.send)}
 						>

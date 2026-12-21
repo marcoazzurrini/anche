@@ -67,8 +67,7 @@ const rpc = BrowserView.defineRPC<AncheRPC>({
 				}
 				return percent;
 			},
-			chats: tutor.chats,
-			transcript: ({ id }) => tutor.transcript(id),
+			transcript: tutor.transcript,
 			ask: (input) => observe("agent", () => tutor.ask(input)),
 			grader: () => graderModel(),
 			voice: (request) =>

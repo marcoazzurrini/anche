@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { getSessionInfo, query } from "@anthropic-ai/claude-agent-sdk";
 import type { Anche } from "@anche/core";
 import { z } from "zod";
-import type { ChatInput, ChatTitle, Reply } from "../shared/rpc.ts";
+import type { ChatInput, Reply } from "../shared/rpc.ts";
 import { studyTools } from "./studyTools.ts";
 
 const reply = z.object({
@@ -64,26 +64,22 @@ export function createTutor(app: Anche, cwd: string, fixture = false) {
 		"CREATE TABLE IF NOT EXISTS turns (seq INTEGER PRIMARY KEY, chat TEXT, prompt TEXT, message TEXT, session TEXT)",
 	);
 	db.run("CREATE INDEX IF NOT EXISTS by_chat ON turns(chat, seq)");
-	const transcript = (id: string) =>
+	// Continue the last conversation on upgrade without merging unrelated older threads.
+	const id = db.query<{ chat: string }, []>("SELECT chat FROM turns ORDER BY seq DESC LIMIT 1").get()?.chat ?? "tutor";
+	const transcript = () =>
 		db
 			.query<{ prompt: string; message: string }, [string]>(
 				"SELECT prompt,message FROM turns WHERE chat=? ORDER BY seq",
 			)
 			.all(id)
 			.flatMap((t) => ["You · " + t.prompt, "Claude · " + t.message]);
-	const pending = new Set<string>();
+	let pending = false;
 	return {
 		transcript,
-		chats: () =>
-			db
-				.query<ChatTitle, []>(
-					"SELECT chat AS id, substr(prompt,1,55) AS title FROM turns WHERE seq IN (SELECT min(seq) FROM turns GROUP BY chat) ORDER BY (SELECT max(seq) FROM turns t WHERE t.chat=turns.chat) DESC",
-				)
-				.all(),
 		async ask(input: ChatInput): Promise<Reply> {
-			const { id, prompt } = input;
-			if (pending.has(id)) throw new Error("Already responding");
-			pending.add(id);
+			const { prompt } = input;
+			if (pending) throw new Error("Already responding");
+			pending = true;
 			try {
 				const previous =
 					db
@@ -91,7 +87,7 @@ export function createTutor(app: Anche, cwd: string, fixture = false) {
 						.get(id)?.session ?? null;
 				const { session, answer } = fixture
 					? { session: "test", answer: { message: JSON.stringify(input.card), cards: [] } }
-					: await respond(app, cwd, input, previous, () => transcript(id));
+					: await respond(app, cwd, input, previous, transcript);
 				db.run("INSERT INTO turns(chat,prompt,message,session) VALUES (?,?,?,?)", [
 					id,
 					prompt,
@@ -100,7 +96,7 @@ export function createTutor(app: Anche, cwd: string, fixture = false) {
 				]);
 				return answer;
 			} finally {
-				pending.delete(id);
+				pending = false;
 			}
 		},
 	};
