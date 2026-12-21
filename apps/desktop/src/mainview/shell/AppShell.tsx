@@ -1,7 +1,7 @@
 import { IconButton, useToast } from "@anche/ui";
 import { tokens } from "@anche/ui/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
-import { Outlet } from "@tanstack/react-router";
+import { Outlet, useRouterState } from "@tanstack/react-router";
 import { PanelRight } from "lucide-react";
 import { Activity, useEffect, useState } from "react";
 import { useUndo } from "../queries.ts";
@@ -19,6 +19,7 @@ const styles = stylex.create({
 	},
 	app: { display: "flex", flexDirection: "column", flexGrow: 1, minWidth: 0 },
 	// The left side stays empty: macOS draws the window's traffic lights there.
+	reviewTitle: { margin: 0, fontWeight: 500, fontSize: 14, color: tokens.text2 },
 	titleBar: { display: "flex", alignItems: "center", flexShrink: 0, height: 52, padding: "0 10px 0 20px" },
 	side: { display: "flex", alignItems: "center", flexGrow: 1, flexBasis: 0 },
 	end: { justifyContent: "flex-end" },
@@ -54,6 +55,7 @@ function useUndoShortcut(): void {
 export function AppShell() {
 	// Preserve the draft and conversation when the panel is hidden.
 	const [agentPanelOpen, setAgentPanelOpen] = useState(false);
+	const reviewing = useRouterState({ select: (s) => s.location.pathname.startsWith("/review/") });
 	useUndoShortcut();
 
 	return (
@@ -61,7 +63,7 @@ export function AppShell() {
 			<div {...stylex.props(styles.app)}>
 				<header {...withClass(stylex.props(styles.titleBar), DRAG_REGION)}>
 					<div {...stylex.props(styles.side)} />
-					<NavPill />
+					{reviewing ? <h1 {...stylex.props(styles.reviewTitle)}>Anche · Review</h1> : <NavPill />}
 					<div {...stylex.props(styles.side, styles.end)}>
 						<span {...withClass({}, NO_DRAG)}>
 							<IconButton

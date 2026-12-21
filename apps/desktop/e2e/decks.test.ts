@@ -185,6 +185,7 @@ test("write a card, recall it, grade by keyboard and verify the review survives 
 	await saveEvidence(page, "answer");
 	await page.keyboard.press("4");
 	await page.getByText("Session complete").waitFor();
+	await page.getByRole("button", { name: "Back to decks" }).click();
 	await page.getByRole("link", { name: "Stats" }).click();
 	await page.reload();
 	await page.getByText("100%", { exact: true }).waitFor();
@@ -247,6 +248,7 @@ test("random editing and focus changes never reveal an answer before the user as
 		),
 		{ numRuns: 12 },
 	);
+	await page.getByRole("button", { name: "End session" }).click();
 }, 15000);
 
 test("an archive is previewed before import, confirmed once and undone as a whole", async () => {

@@ -70,7 +70,7 @@ export function useDestination() {
 	);
 	return { deck, select, rail };
 }
-function Editor({ deckId, note, done }: { deckId: string; note?: NoteView; done: () => void }) {
+export function Editor({ deckId, note, done }: { deckId: string; note?: NoteView; done: () => void }) {
 	const initial = note?.content;
 	const [extra, setExtra] = useState(initial?.extra ?? "");
 	const [tags, setTags] = useState(note?.tags ?? "");

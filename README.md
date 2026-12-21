@@ -45,17 +45,17 @@ Create a deck, then open Add for basic or cloze cards. Use Group decks to study 
 
 Import file maps two columns from CSV, TSV or text. Anki packages support up to 128 MB and 50,000 cards. Check the preview before confirming. Anche reuses matching deck paths and skips previously imported notes. Import is one undo step. Tags, suspension, review logs and common media are retained. Filtered cards return to their source deck. FSRS memory is estimated from rating history. Custom templates are converted to study text. Scripts, custom styling and interactive add-ons do not run. Undo removes the imported rows but leaves cached media on disk.
 
-Press Space outside text fields to reveal a card and 1 through 4 to rate it. Study ahead is an ungraded practice pass. Settings changes desired retention for future reviews. Stats can cover the entire collection, a parent or a child. Recall includes learning steps. True retention uses the first attempt per card per study day, excluding learning. Study days start at 4 am local time. Timing averages use only reviews with recorded durations.
+Press ? or Space outside text fields to reveal a card and 1 through 4 to rate it. Study ahead is an ungraded practice pass. Settings changes desired retention for future reviews. Stats can cover the entire collection, a parent or a child. Recall includes learning steps. True retention uses the first attempt per card per study day, excluding learning. Study days start at 4 am local time. Timing averages use only reviews with recorded durations.
 
 Claude uses the signed-in local Claude Code executable. It receives recent conversation turns and proposes basic cards for approval. Local review works without an AI provider.
 
 ### Spoken answers and grading
 
-During review, press ⌘⇧R or click the microphone inside the answer field to begin. Use the same shortcut or click the stop icon to finish. Escape discards the take. macOS requests microphone access on first use. A take is limited to two minutes. English transcription uses local whisper.cpp. The editable transcript is appended to the draft. Audio is held in a private temporary directory and removed on completion or cancellation. The recording never goes to the grader.
+During review, press ⌘D or ⌘⇧R, or click the microphone inside the answer field to begin. Use the same shortcut or click the stop icon to finish. Escape discards the take. macOS requests microphone access on first use. A take is limited to two minutes. English transcription uses local whisper.cpp. The editable transcript is appended to the draft. Audio is held in a private temporary directory and removed on completion or cancellation. The recording never goes to the grader.
 
 Install whisper-cli and place the English-capable whisper.cpp model at `~/.cache/whisper-cpp/ggml-large-v3-turbo-q5_0.bin`, or set `ANCHE_WHISPER_CLI` and `ANCHE_WHISPER_MODEL` in the app environment. The macOS build uses swiftc and AVFoundation.
 
-Check answer (⌘Enter) sends the question, reference and submitted text to the indicated provider. Show answer skips submission. Enter accepts a suggestion and keys 1–4 override it. The model assesses completeness, accuracy, contradictions and effort. The app maps these to Again, Hard or Good. Easy is manual. Unclear answers and provider errors leave the rating to you.
+Check answer (⌘Enter) sends the question, reference and submitted text to the indicated provider. “I don’t know” reveals the answer locally. Escape ends the session when no recording or dialog is active. Enter accepts a suggestion and keys 1–4 override it. The model assesses completeness, accuracy, contradictions and effort. The app maps these to Again, Hard or Good. Easy is manual. Unclear answers and provider errors leave the rating to you.
 
 The OpenRouter Decisions API defaults to `typesafe/jev-1.16`. Supply `OPENROUTER_API_KEY` or a private `~/.config/anche/openrouter.key` file (mode 600). Override with `ANCHE_GRADER_MODEL` using a decision model such as `cloudflare/clef`, `cloudflare/clef-flash` or `cloudflare/clef-2`. No chat model fallback is used.
 
