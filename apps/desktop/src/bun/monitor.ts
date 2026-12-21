@@ -3,7 +3,7 @@ import { join } from "node:path";
 /** Local timings only. Never serialize requests, responses, errors or card text. */
 export function monitor(directory: string) {
 	const path = join(directory, "operations.jsonl");
-	return async function observe<T>(operation: "agent" | "grade" | "command" | "undo", run: () => Promise<T> | T) {
+	return async function observe<T>(operation: "agent" | "voice" | "grade" | "command" | "undo", run: () => Promise<T> | T) {
 		const start = performance.now();
 		let completed = false;
 		try {

@@ -1,6 +1,8 @@
+import { grade, graderModel } from "./grading.ts";
+import { voice } from "./voice.ts";
 import { archives } from "./archive.ts";
 import { monitor } from "./monitor.ts";
-import { ask, grade } from "./models.ts";
+import { ask } from "./models.ts";
 import { mkdirSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { DeckId, openAnche } from "@anche/core";
@@ -26,6 +28,9 @@ const preferences = join(dataDirectory, "retention");
 let percent = existsSync(preferences) ? Number(readFileSync(preferences, "utf8")) : 90;
 if (!Number.isInteger(percent) || percent < 80 || percent > 97) percent = 90;
 await anche.setRetention(percent);
+// Only isolated desktop tests supply both a debug port and a disposable collection.
+const testReview =
+	process.env["ANCHE_DEBUG_PORT"] && process.env["ANCHE_DATA_DIR"] && process.env["ANCHE_TEST_REVIEW"] === "1";
 const rpc = BrowserView.defineRPC<AncheRPC>({
 	handlers: {
 		requests: {
@@ -41,11 +46,18 @@ const rpc = BrowserView.defineRPC<AncheRPC>({
 				return percent;
 			},
 			ask: ({ prompt }) => observe("agent", () => ask(prompt)),
+			grader: () => graderModel(),
+			voice: (request) =>
+				testReview
+					? { text: request.action === "stop" ? "I think it is Paris" : "" }
+					: observe("voice", () => voice(request)),
 			grade: ({ cardId, answer, deckId }) => {
 				const card = anche.nextCard(DeckId.parse(deckId));
+				if (testReview && card?.id === cardId)
+					return { model: "fixture", rating: "hard" as const, reason: "Correct after hesitation." };
 				return card?.id === cardId
-					? observe("grade", () => grade(card.question, card.answer, answer))
-					: "Card changed. Grade yourself.";
+					? observe("grade", () => grade({ question: card.question, reference: card.answer, answer }))
+					: { rating: null, model: "", reason: "Card changed. Grade yourself." };
 			},
 			decks: () => anche.decks(),
 			notes: ({ deckId }) => anche.notes(DeckId.parse(deckId)),

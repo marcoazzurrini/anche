@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0">
+<dict>
+  <key>CFBundleIdentifier</key><string>dev.anche.desktop.record</string>
+  <key>NSMicrophoneUsageDescription</key><string>Record your spoken answer for transcription on this Mac.</string>
+</dict>
+</plist>

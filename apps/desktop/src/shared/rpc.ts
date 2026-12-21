@@ -32,6 +32,8 @@ export type ArchivePreview =
 	| null
 	| { error: string }
 	| { id: string; cards: number; decks: string[]; reviews: number; sample: { question: string; answer: string }[] };
+export type Feedback = { rating: "again" | "hard" | "good" | null; reason: string; model: string };
+export type VoiceResult = { error: string } | { text: string };
 export type Reply = { message: string; cards: { front: string; back: string }[] };
 export type AncheRPC = {
 	bun: RPCSchema<{
@@ -42,7 +44,9 @@ export type AncheRPC = {
 			reviews: { params: Record<string, never>; response: { at: number; rating: Rating }[] };
 			retention: { params: { percent?: number }; response: number };
 			ask: { params: { prompt: string }; response: Reply };
-			grade: { params: { cardId: string; answer: string; deckId: string }; response: string };
+			voice: { params: { action: "start" | "stop" | "cancel"; id: string }; response: VoiceResult };
+			grader: { params: Record<string, never>; response: string };
+			grade: { params: { cardId: string; answer: string; deckId: string }; response: Feedback };
 			decks: { params: Record<string, never>; response: DeckSummary[] };
 			/** Empty when the deck does not exist. */
 			notes: { params: { deckId: string }; response: NoteView[] };

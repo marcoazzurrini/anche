@@ -20,6 +20,7 @@ export default {
 		},
 		// Vite builds the renderer into dist/, and Electrobun copies it into the app bundle.
 		copy: {
+			"dist/recorder": "recorder",
 			"dist/index.html": "views/mainview/index.html",
 			"dist/assets": "views/mainview/assets",
 		},
