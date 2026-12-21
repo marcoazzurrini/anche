@@ -85,7 +85,7 @@ export function AppShell() {
 				</main>
 			</div>
 			<Activity mode={agentPanelOpen ? "visible" : "hidden"}>
-				<AgentPanel card={card} onClose={() => setAgentPanelOpen(false)} />
+				<AgentPanel card={agentPanelOpen ? card : null} onClose={() => setAgentPanelOpen(false)} />
 			</Activity>
 		</div>
 	);
