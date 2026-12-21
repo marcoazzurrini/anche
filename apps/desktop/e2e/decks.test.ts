@@ -222,7 +222,7 @@ test("preview, import, edit and undo a bulk deletion", async () => {
 	await page.reload();
 	await page.getByRole("link", { name: "Settings" }).click();
 	await page.getByRole("combobox", { name: /Desired retention/ }).waitFor();
-	await page.locator("select:enabled").waitFor();
+	await page.getByRole("combobox", { name: /Desired retention/ }).and(page.locator(":enabled")).waitFor();
 	expect(await page.getByLabel(/Desired retention/).inputValue()).toBe("94");
 }, 20000);
 

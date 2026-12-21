@@ -47,7 +47,9 @@ Import file maps two columns from CSV, TSV or text. Anki packages support up to 
 
 Press ? or Space outside text fields to reveal a card and 1 through 4 to rate it. Study ahead is an ungraded practice pass. Settings changes desired retention for future reviews. Stats can cover the entire collection, a parent or a child. Recall includes learning steps. True retention uses the first attempt per card per study day, excluding learning. Study days start at 4 am local time. Timing averages use only reviews with recorded durations.
 
-Claude uses the signed-in local Claude Code executable. It receives recent conversation turns and proposes basic cards for approval. Local review works without an AI provider.
+Claude uses the signed-in local Claude Code executable. Sending a message in Review or Study ahead includes the current deck and question. After reveal it also includes the reference answer, any displayed response and grading feedback. Claude can query decks, search card text and tags, inspect 30-day statistics and forecast seven days of reviews. Tool results go to Claude. Only the person studying can approve proposed cards. The tutor has no shell or file tools.
+
+The chat selector reopens earlier conversations. New chat starts an independent session. Anche stores completed messages in study-chat.sqlite in the app data directory. Claude Code also keeps its own session files and automatically summarizes long sessions. If a session file expires, Anche supplies up to 24,000 recent characters from the saved messages. Drafts and pending card proposals are temporary. Local review works without an AI provider.
 
 ### Spoken answers and grading
 

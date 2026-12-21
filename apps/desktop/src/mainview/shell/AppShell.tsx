@@ -1,3 +1,5 @@
+import type { VisibleCard } from "../../shared/rpc.ts";
+import { PublishCard } from "../visibleCard.ts";
 import { IconButton, useToast } from "@anche/ui";
 import { tokens } from "@anche/ui/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
@@ -54,6 +56,7 @@ function useUndoShortcut(): void {
 /** The frame around every page: the title bar with the navigation, the page, and the agent panel. */
 export function AppShell() {
 	// Preserve the draft and conversation when the panel is hidden.
+	const [card, publish] = useState<VisibleCard | null>(null);
 	const [agentPanelOpen, setAgentPanelOpen] = useState(false);
 	const reviewing = useRouterState({ select: (s) => s.location.pathname.startsWith("/review/") });
 	useUndoShortcut();
@@ -76,11 +79,13 @@ export function AppShell() {
 					</div>
 				</header>
 				<main {...stylex.props(styles.page)}>
-					<Outlet />
+					<PublishCard value={publish}>
+						<Outlet />
+					</PublishCard>
 				</main>
 			</div>
 			<Activity mode={agentPanelOpen ? "visible" : "hidden"}>
-				<AgentPanel onClose={() => setAgentPanelOpen(false)} />
+				<AgentPanel card={card} onClose={() => setAgentPanelOpen(false)} />
 			</Activity>
 		</div>
 	);
