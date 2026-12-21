@@ -53,3 +53,24 @@ test("voice can be discarded, edited and graded without committing a suggested r
 		await app.close();
 	}
 }, 150000);
+
+test("updating during review restores the draft and the revealed card without rating it", async () => {
+	let app = await launchApp({
+		seed: { decks: [{ name: "Cities", notes: [{ front: "Capital of France?", back: "Paris" }] }] },
+	});
+	try {
+		await app.page.getByRole("button", { name: "Study Cities" }).click();
+		await app.page.getByLabel("Your answer").fill("Paris, France");
+		app = await app.restartForUpdate();
+		expect(await app.page.getByLabel("Your answer").inputValue()).toBe("Paris, France");
+		await app.page.getByRole("button", { name: "I don't know" }).click();
+		await app.page.getByText("Paris", { exact: true }).waitFor();
+		app = await app.restartForUpdate();
+		const reference = app.page.getByText("Paris", { exact: true });
+		expect(await reference.evaluate((el) => parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(22);
+		await app.page.getByText("1 of 1").waitFor();
+		await app.page.getByText("Your answer · Paris, France").waitFor();
+	} finally {
+		await app.close();
+	}
+}, 150000);

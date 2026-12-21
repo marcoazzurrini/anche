@@ -22,6 +22,7 @@ export type RunningApp = {
 	page: Page;
 	/** Quits the app instance that this call started. */
 	close: () => Promise<void>;
+	restartForUpdate: () => Promise<RunningApp>;
 };
 
 async function findFreePort(): Promise<number> {
@@ -83,10 +84,13 @@ export type LaunchOptions = {
 	archive?: Uint8Array;
 };
 
-export async function launchApp({ seed, archive }: LaunchOptions = {}): Promise<RunningApp> {
+export async function launchApp(options: LaunchOptions = {}): Promise<RunningApp> {
+	return launchInDirectory(options, await mkdtemp(join(tmpdir(), "anche-e2e-")));
+}
+async function launchInDirectory({ seed, archive }: LaunchOptions, dataDirectory: string): Promise<RunningApp> {
 	const port = await findFreePort();
 	const endpoint = `http://127.0.0.1:${port}`;
-	const dataDirectory = await mkdtemp(join(tmpdir(), "anche-e2e-"));
+
 	const seedEnvironment: Record<string, string> = {};
 	if (archive) {
 		const path = join(dataDirectory, "test.apkg");
@@ -123,7 +127,16 @@ export async function launchApp({ seed, archive }: LaunchOptions = {}): Promise<
 		}
 		// Shorter than the test runner's own limit, so a failed wait reports which element was missing.
 		page.setDefaultTimeout(ACTION_TIMEOUT_MS);
-		return { page, close: () => quit(browser, appProcess, dataDirectory) };
+		return {
+			page,
+			close: () => quit(browser, appProcess, dataDirectory),
+			restartForUpdate: async () => {
+				await writeFile(join(dataDirectory, "restart-request"), "test");
+				const exited = await Promise.race([appProcess.exited.then(() => true), Bun.sleep(6000).then(() => false)]);
+				if (!exited) throw new Error("App did not prepare for update");
+				return launchInDirectory({}, dataDirectory);
+			},
+		};
 	} catch (error) {
 		killProcessGroup(appProcess);
 		await rm(dataDirectory, { recursive: true, force: true });

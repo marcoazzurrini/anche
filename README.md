@@ -67,7 +67,7 @@ Run `bun run --filter @anche/desktop build` for the local Apple Silicon bundle a
 
 Run `bun run install:mac` once from this checkout. This registers a per-user LaunchAgent and immediately checks GitHub. Requires Bun, Node, Apple Command Line Tools and write access to /Applications. The install is asynchronous. Open /Applications/Anche.app after the log reports Installed. Settings shows the installed version.
 
-The job checks the protected main branch at login and every 15 minutes while logged in. It builds changed commits in the background. If Anche is running, the updater stages the new bundle and checks each minute for the app to quit. Reopen normally after installation. A check can also be requested with `bun run update:mac`. The update log is at `~/Library/Application Support/AncheUpdater/update.log`.
+The job checks the protected main branch at login and every 15 minutes while logged in. It builds changed commits in the background. When Anche is open, it saves the current review, briefly restarts and reopens in the background. Draft text and the revealed answer are restored only if the same card is next. A private temporary file stores this state until startup. Recording, grading, unsaved agent work and editing defer the restart. The job retries pending updates each minute. A check can also be requested with `bun run update:mac`. The update log is at `~/Library/Application Support/AncheUpdater/update.log`.
 
 - `bun run disable-updates:mac` unregisters the job. Do this before removing the app.
 - `bun run rollback:mac` with Anche closed exchanges the current and previous app bundles and disables checks. It does not roll back your database. Check migration compatibility before downgrading.

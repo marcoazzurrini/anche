@@ -45,9 +45,20 @@ export type ArchivePreview =
 export type Feedback = { rating: "again" | "hard" | "good" | null; reason: string; model: string };
 export type VoiceResult = { error: string } | { text: string };
 export type Reply = { message: string; cards: { front: string; back: string }[] };
+export type ReviewSnapshot = {
+	deckId: string;
+	cardId: string;
+	draft: string;
+	shown: boolean;
+	feedback: Feedback | null;
+	at: number;
+	answers: Rating[];
+};
+export type Checkpoint = { path: string; review: ReviewSnapshot | null };
 export type AncheRPC = {
 	bun: RPCSchema<{
 		requests: {
+			resume: { params: Record<string, never>; response: Checkpoint | null };
 			appVersion: { params: Record<string, never>; response: string };
 			media: { params: { key: string }; response: string | null };
 			previewArchive: { params: Record<string, never>; response: ArchivePreview };
@@ -73,7 +84,7 @@ export type AncheRPC = {
 		messages: Record<string, never>;
 	}>;
 	webview: RPCSchema<{
-		requests: Record<string, never>;
+		requests: { checkpoint: { params: Record<string, never>; response: Checkpoint | null } };
 		messages: Record<string, never>;
 	}>;
 };
