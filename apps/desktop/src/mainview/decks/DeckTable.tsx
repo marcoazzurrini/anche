@@ -72,7 +72,14 @@ const styles = stylex.create({
 
 function Count({ value, state }: { value: number; state: "new" | "learning" | "review" }) {
 	return (
-		<span {...stylex.props(text.bodyStrong, text.tabular, styles.count, value === 0 ? styles.zero : [styles.some, styles[state]])}>
+		<span
+			{...stylex.props(
+				text.bodyStrong,
+				text.tabular,
+				styles.count,
+				value === 0 ? styles.zero : [styles.some, styles[state]],
+			)}
+		>
 			{formatCount(value)}
 		</span>
 	);
@@ -137,7 +144,11 @@ export function DeckTable({ decks, selectedDeckId, onSelect, onOpen, onStudy }: 
 								{...stylex.props(styles.select)}
 							>
 								<span {...stylex.props(styles.lead)} />
-								<span {...stylex.props(text.bodyStrong, text.noWrap, styles.name)}>{deck.name}</span>
+								<span {...stylex.props(text.bodyStrong, text.noWrap, styles.name)}>
+									{"　".repeat(deck.depth ?? 0)}
+									{deck.parentId ? "↳ " : ""}
+									{deck.name}
+								</span>
 								<Count value={deck.due.new} state="new" />
 								<Count value={deck.due.learning} state="learning" />
 								<Count value={deck.due.review} state="review" />

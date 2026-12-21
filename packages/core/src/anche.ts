@@ -1,3 +1,4 @@
+import { statistics } from "./statistics.ts";
 /**
  * The user's flashcard collection.
  *
@@ -6,7 +7,7 @@
  * the same way, whoever makes it.
  */
 import { type Database, openDatabase, schema } from "@anche/db";
-import { and, asc, count, eq, lt, lte, ne, sql } from "drizzle-orm";
+import { inArray, and, asc, count, eq, lt, lte, ne, sql } from "drizzle-orm";
 import { Source, ratings, importedSchedule } from "./anki.ts";
 import { Command, type CommandInput, type CommandResult, type Origin, type Rejection } from "./commands.ts";
 import { CardId, DeckId, NoteId, newCardId, newDeckId, newNoteId } from "./ids.ts";
@@ -34,7 +35,15 @@ export type DueCounts = {
 	review: number;
 };
 
-export type DeckSummary = { id: DeckId; name: string; noteCount: number; cardCount: number; due: DueCounts };
+export type DeckSummary = {
+	parentId?: string;
+	depth?: number;
+	id: DeckId;
+	name: string;
+	noteCount: number;
+	cardCount: number;
+	due: DueCounts;
+};
 
 /** A card to study now. */
 export type StudyCard = CardView & {
@@ -44,9 +53,9 @@ export type StudyCard = CardView & {
 	dueAfter: Record<Rating, Date>;
 };
 
-export type CardView = { id: CardId; ordinal: number; question: string; answer: string };
+export type CardView = { suspended?: boolean; id: CardId; ordinal: number; question: string; answer: string };
 
-export type NoteView = { id: NoteId; deckId: DeckId; content: NoteContent; cards: CardView[] };
+export type NoteView = { tags?: string; id: NoteId; deckId: DeckId; content: NoteContent; cards: CardView[] };
 
 /** A reviewed card whose interval is at least this many days is mature. Matches Anki. */
 const MATURE_INTERVAL_DAYS = 21;
@@ -73,6 +82,8 @@ export type UndoResult = { kind: "undone"; summary: string } | { kind: "nothingT
 
 export type Anche = {
 	setRetention: (percent: number) => Promise<void>;
+	statistics: (id: DeckId | undefined, days: number) => ReturnType<typeof statistics>;
+	fresh: (notes: import("./anki.ts").AnkiNotes) => import("./anki.ts").AnkiNotes;
 	reviews: () => { at: number; rating: Rating }[];
 
 	/**
@@ -124,6 +135,44 @@ function isRejection(outcome: Outcome): outcome is Rejection {
 	return outcome.kind !== "applied";
 }
 
+const legacy = (c: ReturnType<typeof Source.parse>["card"]) => JSON.stringify([c.nid, c.ord, c.fields]);
+const identity = (c: ReturnType<typeof Source.parse>["card"]) => (c.guid ? c.guid + ":" + c.ord : legacy(c));
+function fresh(db: Database, notes: import("./anki.ts").AnkiNotes) {
+	const keys = new Set<string>();
+	for (const { source } of db
+		.select({ source: schema.ankiHistory.source })
+		.from(schema.ankiHistory)
+		.innerJoin(schema.cards, eq(schema.cards.id, schema.ankiHistory.id))
+		.all())
+		keys.add(identity(Source.parse(source).card));
+	return notes.filter((note) => {
+		if (note.sources.some(({ card }) => keys.has(identity(card)) || keys.has(legacy(card)))) return false;
+		for (const { card } of note.sources) keys.add(identity(card));
+		return true;
+	});
+}
+function scope(db: Database, id: string) {
+	const ids = new Set([id]);
+	const rows = db.select().from(schema.decks).all();
+	for (const parent of ids) for (const row of rows) if (row.parentId === parent) ids.add(row.id);
+	return [...ids];
+}
+function tree(rows: DeckSummary[]) {
+	const result: DeckSummary[] = [];
+	const children = Map.groupBy(rows, (d) => d.parentId);
+	function visit(deck: DeckSummary, depth: number) {
+		result.push(deck);
+		if (depth) deck.depth = depth;
+		for (const child of children.get(deck.id) ?? []) {
+			visit(child, depth + 1);
+			deck.noteCount += child.noteCount;
+			deck.cardCount += child.cardCount;
+			for (const k of ["new", "learning", "review"] as const) deck.due[k] += child.due[k];
+		}
+	}
+	for (const root of rows) if (!root.parentId) visit(root, 0);
+	return result;
+}
 function findDeck(database: Database, deckId: DeckId) {
 	return database.select().from(schema.decks).where(eq(schema.decks.id, deckId)).get();
 }
@@ -189,20 +238,73 @@ function apply(context: Context, command: Command): Outcome {
 			for (const id of ids) deleteNoteWithCards(context, id);
 			return { kind: "applied", summary: `Delete ${ids.size} notes`, created: null };
 		}
+		case "suspend": {
+			const card = database.select().from(schema.cards).where(eq(schema.cards.id, command.cardId)).get();
+			if (!card) return { kind: "cardNotFound", cardId: command.cardId };
+			journal.track("cards", card.id, () =>
+				database.update(schema.cards).set({ suspended: command.suspended }).where(eq(schema.cards.id, card.id)).run(),
+			);
+			return { kind: "applied", summary: command.suspended ? "Suspend card" : "Resume card", created: null };
+		}
+		case "groupDecks": {
+			const roots = command.ids.map((id) => findDeck(database, id));
+			if (new Set(command.ids).size !== roots.length || roots.some((d) => !d || d.parentId))
+				return { kind: "invalidCommand", message: "Select separate top-level decks." };
+			const id = newDeckId();
+			journal.track("decks", id, () =>
+				database.insert(schema.decks).values({ id, name: command.name, createdAt: now }).run(),
+			);
+			for (const child of command.ids)
+				journal.track("decks", child, () =>
+					database.update(schema.decks).set({ parentId: id }).where(eq(schema.decks.id, child)).run(),
+				);
+			return { kind: "applied", summary: "Group decks under " + command.name, created: { kind: "deck", id } };
+		}
 		case "importAnki": {
 			const decks = new Map<string, DeckId>();
-			for (const { deck, content, sources } of command.notes) {
-				let deckId = decks.get(deck);
-				if (!deckId) {
-					const id = newDeckId();
-					journal.track("decks", id, () =>
-						database.insert(schema.decks).values({ id, name: deck, createdAt: now }).run(),
-					);
-					decks.set(deck, id);
-					deckId = id;
+			const byId = new Map(
+				database
+					.select()
+					.from(schema.decks)
+					.all()
+					.map((row) => [row.id, row]),
+			);
+			for (const row of byId.values()) {
+				let path = "::" + row.name;
+				let parent = row.parentId;
+				while (parent) {
+					const ancestor = byId.get(parent);
+					if (!ancestor) break;
+					path = "::" + ancestor.name + path;
+					parent = ancestor.parentId;
 				}
+				if (!decks.has(path)) decks.set(path, DeckId.parse(row.id));
+			}
+			let added = 0;
+			for (const { deck, content, sources } of fresh(database, command.notes)) {
+				added++;
+				let parentId: DeckId | undefined;
+				let path = "";
+				for (const name of deck
+					.split("::")
+					.map((x) => x.trim())
+					.filter(Boolean)) {
+					path += "::" + name;
+					let current = decks.get(path);
+					if (!current) {
+						const id = newDeckId();
+						journal.track("decks", id, () =>
+							database.insert(schema.decks).values({ id, name, parentId, createdAt: now }).run(),
+						);
+						decks.set(path, id);
+						current = id;
+					}
+					parentId = current;
+				}
+				if (!parentId) throw new Error("Missing deck name");
+				const deckId = parentId;
 				const noteId = newNoteId();
-				const note = { id: noteId, deckId, content, createdAt: now, updatedAt: now };
+				const note = { tags: sources[0]?.card.tags ?? "", id: noteId, deckId, content, createdAt: now, updatedAt: now };
 				journal.track("notes", noteId, () => database.insert(schema.notes).values(note).run());
 				for (const [index, face] of cardFaces(content).entries()) {
 					const source = sources[index];
@@ -212,13 +314,13 @@ function apply(context: Context, command: Command): Outcome {
 					journal.track("cards", id, () =>
 						database
 							.insert(schema.cards)
-							.values({ id, noteId, ordinal: face.ordinal, ...schedule })
+							.values({ id, noteId, suspended: source.card.queue === -1, ordinal: face.ordinal, ...schedule })
 							.run(),
 					);
 					journal.track("anki_history", id, () => database.insert(schema.ankiHistory).values({ id, source }).run());
 				}
 			}
-			return { kind: "applied", summary: `Import ${command.notes.length} Anki notes`, created: null };
+			return { kind: "applied", summary: `Import ${added} Anki notes`, created: null };
 		}
 		case "createDeck": {
 			const id = newDeckId();
@@ -238,6 +340,10 @@ function apply(context: Context, command: Command): Outcome {
 		case "deleteDeck": {
 			const deck = findDeck(database, command.deckId);
 			if (deck === undefined) return { kind: "deckNotFound", deckId: command.deckId };
+			for (const child of database.select().from(schema.decks).where(eq(schema.decks.parentId, deck.id)).all())
+				journal.track("decks", child.id, () =>
+					database.update(schema.decks).set({ parentId: deck.parentId }).where(eq(schema.decks.id, child.id)).run(),
+				);
 			const notes = database
 				.select({ id: schema.notes.id })
 				.from(schema.notes)
@@ -256,7 +362,14 @@ function apply(context: Context, command: Command): Outcome {
 			journal.track("notes", id, () =>
 				database
 					.insert(schema.notes)
-					.values({ id, deckId: command.deckId, content: command.content, createdAt: now, updatedAt: now })
+					.values({
+						id,
+						deckId: command.deckId,
+						tags: command.tags,
+						content: command.content,
+						createdAt: now,
+						updatedAt: now,
+					})
 					.run(),
 			);
 			for (const face of cardFaces(command.content)) {
@@ -270,7 +383,7 @@ function apply(context: Context, command: Command): Outcome {
 			journal.track("notes", note.id, () =>
 				database
 					.update(schema.notes)
-					.set({ content: command.content, updatedAt: now })
+					.set({ tags: command.tags, content: command.content, updatedAt: now })
 					.where(eq(schema.notes.id, note.id))
 					.run(),
 			);
@@ -293,7 +406,7 @@ function apply(context: Context, command: Command): Outcome {
 		}
 		case "reviewCard": {
 			const card = database.select().from(schema.cards).where(eq(schema.cards.id, command.cardId)).get();
-			if (card === undefined) return { kind: "cardNotFound", cardId: command.cardId };
+			if (card === undefined || card.suspended) return { kind: "cardNotFound", cardId: command.cardId };
 			const schedule: Schedule = { dueAt: card.dueAt, status: card.status, memory: card.memory };
 			const next = reschedule({ schedule, rating: command.rating, now }, context.engine);
 			journal.track("cards", card.id, () =>
@@ -317,6 +430,10 @@ export function openAnche(options: AncheOptions): Anche {
 	return {
 		async setRetention(percent) {
 			engine = await makeScheduler(percent);
+		},
+		fresh: (notes) => fresh(database, notes),
+		statistics(id, days) {
+			return statistics(database, id ? scope(database, id) : undefined, days, now());
 		},
 		reviews() {
 			const imported = database
@@ -346,7 +463,12 @@ export function openAnche(options: AncheOptions): Anche {
 				const journal = startJournal(database);
 				const result = apply({ database, journal, engine, now: now() }, parsed.data);
 				if (!isRejection(result)) {
-					journal.save({ origin, summary: result.summary, now: now() });
+					journal.save({
+						duration: parsed.data.kind === "reviewCard" ? parsed.data.duration : undefined,
+						origin,
+						summary: result.summary,
+						now: now(),
+					});
 				}
 				return result;
 			});
@@ -366,9 +488,9 @@ export function openAnche(options: AncheOptions): Anche {
 					.select({
 						deckId: schema.notes.deckId,
 						cards: count(schema.cards.id),
-						new: sql<number>`coalesce(sum(${schema.cards.status} = 'new'), 0)`,
-						learning: sql<number>`coalesce(sum(${schema.cards.status} = 'learning' and ${dueBeforeEndOfDay}), 0)`,
-						review: sql<number>`coalesce(sum(${schema.cards.status} = 'review' and ${dueBeforeEndOfDay}), 0)`,
+						new: sql<number>`coalesce(sum(not ${schema.cards.suspended} and ${schema.cards.status} = 'new'), 0)`,
+						learning: sql<number>`coalesce(sum(not ${schema.cards.suspended} and ${schema.cards.status} = 'learning' and ${dueBeforeEndOfDay}), 0)`,
+						review: sql<number>`coalesce(sum(not ${schema.cards.suspended} and ${schema.cards.status} = 'review' and ${dueBeforeEndOfDay}), 0)`,
 					})
 					.from(schema.notes)
 					.innerJoin(schema.cards, eq(schema.cards.noteId, schema.notes.id))
@@ -376,30 +498,38 @@ export function openAnche(options: AncheOptions): Anche {
 					.all()
 					.map(({ deckId, ...counts }) => [deckId, counts]),
 			);
-			return database
-				.select({ id: schema.decks.id, name: schema.decks.name, noteCount: count(schema.notes.id) })
-				.from(schema.decks)
-				.leftJoin(schema.notes, eq(schema.notes.deckId, schema.decks.id))
-				.groupBy(schema.decks.id)
-				.orderBy(asc(schema.decks.createdAt), asc(schema.decks.id))
-				.all()
-				.map((deck) => {
-					const counts = cardCounts.get(deck.id) ?? { cards: 0, new: 0, learning: 0, review: 0 };
-					return {
-						id: DeckId.parse(deck.id),
-						name: deck.name,
-						noteCount: deck.noteCount,
-						cardCount: counts.cards,
-						due: { new: counts.new, learning: counts.learning, review: counts.review },
-					};
-				});
+			return tree(
+				database
+					.select({
+						parentId: schema.decks.parentId,
+						id: schema.decks.id,
+						name: schema.decks.name,
+						noteCount: count(schema.notes.id),
+					})
+					.from(schema.decks)
+					.leftJoin(schema.notes, eq(schema.notes.deckId, schema.decks.id))
+					.groupBy(schema.decks.id)
+					.orderBy(asc(schema.decks.createdAt), asc(schema.decks.id))
+					.all()
+					.map((deck) => {
+						const counts = cardCounts.get(deck.id) ?? { cards: 0, new: 0, learning: 0, review: 0 };
+						return {
+							id: DeckId.parse(deck.id),
+							name: deck.name,
+							...(deck.parentId ? { parentId: deck.parentId } : {}),
+							noteCount: deck.noteCount,
+							cardCount: counts.cards,
+							due: { new: counts.new, learning: counts.learning, review: counts.review },
+						};
+					}),
+			);
 		},
 
 		notes(deckId) {
 			return database
 				.select()
 				.from(schema.notes)
-				.where(eq(schema.notes.deckId, deckId))
+				.where(inArray(schema.notes.deckId, scope(database, deckId)))
 				.orderBy(asc(schema.notes.createdAt), asc(schema.notes.id))
 				.all()
 				.map((note) => {
@@ -407,9 +537,17 @@ export function openAnche(options: AncheOptions): Anche {
 					const faces = new Map(cardFaces(content).map((face) => [face.ordinal, face]));
 					const cards = cardsOfNote(database, note.id).flatMap((card) => {
 						const face = faces.get(card.ordinal);
-						return face === undefined ? [] : [{ id: CardId.parse(card.id), ...face }];
+						return face === undefined
+							? []
+							: [{ ...(card.suspended ? { suspended: true } : {}), id: CardId.parse(card.id), ...face }];
 					});
-					return { id: NoteId.parse(note.id), deckId: DeckId.parse(note.deckId), content, cards };
+					return {
+						...(note.tags ? { tags: note.tags } : {}),
+						id: NoteId.parse(note.id),
+						deckId: DeckId.parse(note.deckId),
+						content,
+						cards,
+					};
 				});
 		},
 
@@ -419,7 +557,13 @@ export function openAnche(options: AncheOptions): Anche {
 				.select({ card: schema.cards, note: schema.notes })
 				.from(schema.cards)
 				.innerJoin(schema.notes, eq(schema.notes.id, schema.cards.noteId))
-				.where(and(isStudyableAt(at), deckId === undefined ? undefined : eq(schema.notes.deckId, deckId)))
+				.where(
+					and(
+						eq(schema.cards.suspended, false),
+						isStudyableAt(at),
+						deckId === undefined ? undefined : inArray(schema.notes.deckId, scope(database, deckId)),
+					),
+				)
 				.orderBy(...STUDY_ORDER)
 				.limit(1)
 				.get();
@@ -453,7 +597,7 @@ export function openAnche(options: AncheOptions): Anche {
 				.select({ card: schema.cards, addedAt: schema.notes.createdAt })
 				.from(schema.cards)
 				.innerJoin(schema.notes, eq(schema.notes.id, schema.cards.noteId))
-				.where(eq(schema.notes.deckId, deckId))
+				.where(inArray(schema.notes.deckId, scope(database, deckId)))
 				.all();
 			for (const { card, addedAt } of rows) {
 				if (addedAt >= weekAgo) cardsAddedThisWeek += 1;
@@ -504,8 +648,9 @@ export function openAnche(options: AncheOptions): Anche {
 				.where(
 					and(
 						ne(schema.cards.status, "new"),
+						eq(schema.cards.suspended, false),
 						lt(schema.cards.dueAt, lastEnd),
-						deckId === undefined ? undefined : eq(schema.notes.deckId, deckId),
+						deckId === undefined ? undefined : inArray(schema.notes.deckId, scope(database, deckId)),
 					),
 				)
 				.all();

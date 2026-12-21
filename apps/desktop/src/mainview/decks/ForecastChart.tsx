@@ -14,7 +14,9 @@ const RANGES = {
 	"364": { label: "1 year", days: 364, daysPerBar: 7, labelEvery: 8 },
 } as const;
 type RangeKey = keyof typeof RANGES;
-const RANGE_BY_DAYS = new Map<number, (typeof RANGES)[RangeKey]>(Object.values(RANGES).map((range) => [range.days, range]));
+const RANGE_BY_DAYS = new Map<number, (typeof RANGES)[RangeKey]>(
+	Object.values(RANGES).map((range) => [range.days, range]),
+);
 const RANGE_OPTIONS = [
 	{ value: "30", label: RANGES["30"].label },
 	{ value: "90", label: RANGES["90"].label },
@@ -24,7 +26,15 @@ const RANGE_OPTIONS = [
 const styles = stylex.create({
 	header: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 },
 	title: { margin: 0, color: tokens.text1 },
-	chart: { display: "flex", alignItems: "flex-end", flexGrow: 1, minHeight: 180, margin: 0, padding: 0, listStyle: "none" },
+	chart: {
+		display: "flex",
+		alignItems: "flex-end",
+		flexGrow: 1,
+		minHeight: 180,
+		margin: 0,
+		padding: 0,
+		listStyle: "none",
+	},
 	daily: { gap: 10 },
 	grouped: { gap: 4 },
 	column: {
@@ -77,7 +87,7 @@ function summarise(counts: number[], bars: Bar[], daysPerBar: number): string {
  * How many reviews fall due in the coming days, for one deck. New cards are
  * not part of it. The user picks how far ahead to look.
  */
-export function ForecastChart({ deckId }: { deckId: string }) {
+export function ForecastChart({ deckId }: { deckId: string | null }) {
 	const [rangeKey, setRangeKey] = useState<RangeKey>("30");
 	const forecast = useForecast({ deckId, days: RANGES[rangeKey].days });
 	// The chart describes the counts it has, which lag behind the chosen range while the new one loads.
@@ -95,7 +105,10 @@ export function ForecastChart({ deckId }: { deckId: string }) {
 				<h2 {...stylex.props(text.bodyStrong, styles.title)}>Forecast</h2>
 				<SegmentedControl label="Forecast range" value={rangeKey} onValueChange={setRangeKey} options={RANGE_OPTIONS} />
 			</div>
-			<ol aria-label={`Reviews due in the next ${range.label}`} {...stylex.props(styles.chart, range.daysPerBar === 1 ? styles.daily : styles.grouped)}>
+			<ol
+				aria-label={`Reviews due in the next ${range.label}`}
+				{...stylex.props(styles.chart, range.daysPerBar === 1 ? styles.daily : styles.grouped)}
+			>
 				{bars.map((bar, index) => {
 					const isToday = index === 0;
 					const date =
@@ -113,7 +126,10 @@ export function ForecastChart({ deckId }: { deckId: string }) {
 							<span {...stylex.props(styles.barArea)}>
 								<span {...stylex.props(styles.bar, isToday && styles.today, styles.height(bar.cards / tallest))} />
 							</span>
-							<span aria-hidden="true" {...stylex.props(text.caption, text.noWrap, styles.tick, isToday && styles.tickToday)}>
+							<span
+								aria-hidden="true"
+								{...stylex.props(text.caption, text.noWrap, styles.tick, isToday && styles.tickToday)}
+							>
 								{index % range.labelEvery === 0 ? date : ""}
 							</span>
 						</li>

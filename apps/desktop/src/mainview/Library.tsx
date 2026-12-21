@@ -8,7 +8,7 @@ import { useRef, useState } from "react";
 import { collection } from "./collection.ts";
 import { useDecks, useExecute, useNotes } from "./queries.ts";
 import { Page, styles as s } from "./workspace.tsx";
-import { ForecastChart } from "./decks/ForecastChart.tsx";
+export { Stats } from "./Stats.tsx";
 import { DeckNameDialog } from "./decks/DeckNameDialog.tsx";
 import { countOf } from "./format.ts";
 import { parseRows } from "./rows.ts";
@@ -32,6 +32,8 @@ export function useDestination() {
 			>
 				{decks.map((d) => (
 					<option key={d.id} value={d.id}>
+						{"　".repeat(d.depth ?? 0)}
+						{d.parentId ? "↳ " : ""}
 						{d.name}
 					</option>
 				))}
@@ -43,10 +45,36 @@ export function useDestination() {
 			<DeckNameDialog intent={creating ? { kind: "create" } : null} onClose={() => create(false)} onDone={set} />
 		</>
 	);
-	return { deck, select };
+	const rail = (
+		<aside {...sx.props(s.rail)}>
+			<strong>Decks</strong>
+			{decks.map((d) => (
+				<button
+					type="button"
+					key={d.id}
+					aria-pressed={deck?.id === d.id}
+					{...sx.props(s.nav, deck?.id === d.id && s.active)}
+					onClick={() => {
+						set(d.id);
+						sessionStorage.setItem("deck", d.id);
+					}}
+				>
+					<span>
+						{"　".repeat(d.depth ?? 0)}
+						{d.name}
+					</span>
+					<small>{d.cardCount}</small>
+				</button>
+			))}
+		</aside>
+	);
+	return { deck, select, rail };
 }
 function Editor({ deckId, note, done }: { deckId: string; note?: NoteView; done: () => void }) {
 	const initial = note?.content;
+	const [extra, setExtra] = useState(initial?.extra ?? "");
+	const [tags, setTags] = useState(note?.tags ?? "");
+	const existing = useNotes(deckId);
 	const [cloze, setCloze] = useState(initial?.kind === "cloze");
 	const [front, setFront] = useState(initial?.kind === "basic" ? initial.front : (initial?.text ?? ""));
 	const [back, setBack] = useState(initial?.kind === "basic" ? initial.back : "");
@@ -56,20 +84,25 @@ function Editor({ deckId, note, done }: { deckId: string; note?: NoteView; done:
 	function save() {
 		if (execute.isPending) return;
 		const content: NoteContent = cloze ? { kind: "cloze", text: front } : { kind: "basic", front, back };
-		execute.mutate(note ? { kind: "editNote", noteId: note.id, content } : { kind: "addNote", deckId, content }, {
-			onSuccess: (r) => {
-				if (r.kind === "rejected") {
-					setError(cloze ? "Include a deletion such as {{c1::Paris}}." : "Fill in both sides.");
-					return;
-				}
-				setFront("");
-				setBack("");
-				setError("");
-				field.current?.focus();
-				done();
+		content.extra = extra.trim() || undefined;
+		execute.mutate(
+			note ? { tags, kind: "editNote", noteId: note.id, content } : { tags, kind: "addNote", deckId, content },
+			{
+				onSuccess: (r) => {
+					if (r.kind === "rejected") {
+						setError(cloze ? "Include a deletion such as {{c1::Paris}}." : "Fill in both sides.");
+						return;
+					}
+					setFront("");
+					setBack("");
+					setExtra("");
+					setError("");
+					field.current?.focus();
+					done();
+				},
+				onError: () => setError("Could not save your card."),
 			},
-			onError: () => setError("Could not save your card."),
-		});
+		);
 	}
 	function hide() {
 		const el = field.current;
@@ -97,6 +130,10 @@ function Editor({ deckId, note, done }: { deckId: string; note?: NoteView; done:
 				save();
 			}}
 			onKeyDown={(e) => {
+				if (cloze && e.metaKey && e.shiftKey && e.code === "KeyC") {
+					e.preventDefault();
+					hide();
+				}
 				if (e.metaKey && e.key === "Enter") {
 					e.preventDefault();
 					save();
@@ -127,6 +164,11 @@ function Editor({ deckId, note, done }: { deckId: string; note?: NoteView; done:
 					onChange={(e) => setFront(e.target.value)}
 				/>
 			</label>
+			{front.trim() &&
+				existing.data?.some(
+					(n) =>
+						n.id !== note?.id && n.cards.some((c) => c.question.trim().toLowerCase() === front.trim().toLowerCase()),
+				) && <span role="status">A card with this question already exists in this deck.</span>}
 			{cloze ? (
 				<div>
 					<Button type="button" onClick={hide}>
@@ -140,6 +182,19 @@ function Editor({ deckId, note, done }: { deckId: string; note?: NoteView; done:
 					<textarea {...sx.props(s.field)} rows={4} value={back} onChange={(e) => setBack(e.target.value)} />
 				</label>
 			)}
+			<label>
+				Extra · optional
+				<textarea {...sx.props(s.field)} rows={2} value={extra} onChange={(e) => setExtra(e.target.value)} />
+			</label>
+			<label>
+				Tags
+				<input
+					{...sx.props(s.field)}
+					value={tags}
+					placeholder="Separate tags with spaces"
+					onChange={(e) => setTags(e.target.value)}
+				/>
+			</label>
 			{error && <div role="alert">{error}</div>}
 			<div {...sx.props(s.row)}>
 				<Button type="submit" disabled={execute.isPending} variant="primary" keyHint="⌘↵" size="lg">
@@ -178,7 +233,7 @@ export function Add() {
 	);
 }
 export function Browse() {
-	const { deck, select } = useDestination();
+	const { deck, select, rail } = useDestination();
 	const navigate = useNavigate();
 	const add = () => void navigate({ to: "/add" });
 	usePageKey("n", add);
@@ -191,8 +246,14 @@ export function Browse() {
 				</Button>
 			}
 		>
-			{select}
-			{deck && <List key={deck.id} deckId={deck.id} />}
+			{deck ? (
+				<div {...sx.props(s.split)}>
+					{rail}
+					<List key={deck.id} deckId={deck.id} />
+				</div>
+			) : (
+				select
+			)}
 		</Page>
 	);
 }
@@ -206,7 +267,9 @@ function List({ deckId }: { deckId: string }) {
 	const toast = useToast();
 	const filtered =
 		notes.data?.filter((n) =>
-			n.cards.some((c) => (c.question + " " + c.answer).toLowerCase().includes(query.toLowerCase())),
+			n.cards.some((c) =>
+				((n.tags ?? "") + " " + c.question + " " + c.answer).toLowerCase().includes(query.toLowerCase()),
+			),
 		) ?? [];
 	if (edit) return <Editor deckId={deckId} note={edit} done={() => setEdit(undefined)} />;
 	return (
@@ -214,7 +277,7 @@ function List({ deckId }: { deckId: string }) {
 			<input
 				type="search"
 				aria-label="Search cards"
-				placeholder="Search questions and answers"
+				placeholder="Search questions, answers and tags"
 				{...sx.props(s.field)}
 				value={query}
 				onChange={(e) => {
@@ -254,6 +317,12 @@ function List({ deckId }: { deckId: string }) {
 					</div>
 				)}
 			</div>
+			<div {...sx.props(s.item, s.muted)}>
+				<span>✓</span>
+				<strong>Front</strong>
+				<strong>Back</strong>
+				<span>Actions</span>
+			</div>
 			{filtered.map((n) => (
 				<div key={n.id} {...sx.props(s.item)}>
 					<input
@@ -265,9 +334,25 @@ function List({ deckId }: { deckId: string }) {
 							set(e.target.checked ? [...ids, n.id] : ids.filter((id) => id !== n.id));
 						}}
 					/>
-					<span>{n.cards[0]?.question}</span>
+					<span {...sx.props(s.copy)}>
+						{n.cards[0]?.question}
+						<br />
+						<small {...sx.props(s.muted)}>{n.tags}</small>
+					</span>
 					<span {...sx.props(s.muted)}>{n.cards[0]?.answer}</span>
-					<Button onClick={() => setEdit(n)}>Edit</Button>
+					<div {...sx.props(s.row)}>
+						<Button onClick={() => setEdit(n)}>Edit</Button>
+						{n.cards.map((c) => (
+							<Button
+								variant="ghost"
+								key={c.id}
+								disabled={execute.isPending}
+								onClick={() => execute.mutate({ kind: "suspend", cardId: c.id, suspended: !c.suspended })}
+							>
+								{(c.suspended ? "Resume" : "Suspend") + (n.cards.length > 1 ? " " + c.ordinal : "")}
+							</Button>
+						))}
+					</div>
 				</div>
 			))}
 		</div>
@@ -288,11 +373,22 @@ export function ImportPage({ starters = false }: { starters?: boolean }) {
 	const [reverse, flip] = useState(false);
 	const execute = useExecute();
 	const [message, set] = useState("");
-	const parsed = parseRows(raw, skip, reverse);
+	const [frontColumn, front] = useState(0);
+	const [backColumn, back] = useState(1);
+	const parsed = parseRows(raw, skip, reverse, [frontColumn, backColumn]);
 	const notes = parsed.notes;
 	return (
 		<Page title={starters ? "Starter decks" : "Import"}>
-			{!starters && <Archive />}
+			{!starters && (
+				<>
+					<div {...sx.props(s.row)}>
+						<span {...sx.props(s.badge)}>1　File</span>
+						<span {...sx.props(s.muted)}>2　Match fields</span>
+						<span {...sx.props(s.muted)}>3　Confirm</span>
+					</div>
+					<Archive />
+				</>
+			)}
 			{starters && (
 				<div {...sx.props(s.grid)}>
 					{samples.map((sample) => (
@@ -327,6 +423,8 @@ export function ImportPage({ starters = false }: { starters?: boolean }) {
 									set("Choose a file under 5 MB.");
 									return;
 								}
+								front(0);
+								back(1);
 								input(await file.text());
 							}
 						}}
@@ -349,6 +447,26 @@ export function ImportPage({ starters = false }: { starters?: boolean }) {
 						<input type="checkbox" checked={skip} onChange={() => setSkip(!skip)} /> First row contains headings
 					</label>
 					<Button onClick={() => flip(!reverse)}>Swap columns</Button>
+					{parsed.columns &&
+						parsed.columns.length > 2 &&
+						[frontColumn, backColumn].map((value, i) => (
+							<label key={i === 0 ? "a" : "b"}>
+								{i === Number(reverse) ? "Front" : "Back"}
+								<select
+									{...sx.props(s.field)}
+									value={value}
+									onChange={(e) => (i ? back : front)(Number(e.target.value))}
+								>
+									{parsed.columns
+										?.map((heading, index) => ({ heading, index }))
+										.map(({ heading, index }) => (
+											<option key={heading + index} value={index}>
+												{index + 1} · {heading.slice(0, 36)}
+											</option>
+										))}
+								</select>
+							</label>
+						))}
 				</div>
 				{parsed.error && <div role="alert">{parsed.error}</div>}
 				{notes
@@ -385,48 +503,6 @@ export function ImportPage({ starters = false }: { starters?: boolean }) {
 		</Page>
 	);
 }
-export function Stats() {
-	const { deck, select } = useDestination();
-	const [days, range] = useState(30);
-	const reviews = useQuery({ queryKey: ["collection", "reviews"], queryFn: () => collection.reviews({}) });
-	const recent = reviews.data?.filter((r) => r.at >= reviews.dataUpdatedAt - days * 86400000) ?? [];
-	const recalled = recent.filter((r) => r.rating !== "again").length;
-	return (
-		<Page
-			title="Stats"
-			actions={
-				<div {...sx.props(s.row)}>
-					{[7, 30, 365].map((d) => (
-						<Button variant={days === d ? "primary" : "secondary"} key={d} onClick={() => range(d)}>
-							{d + " days"}
-						</Button>
-					))}
-				</div>
-			}
-		>
-			<strong>All decks</strong>
-			<div {...sx.props(s.grid)}>
-				{Object.entries({
-					Reviews: recent.length,
-					"Recall (all ratings)": recent.length ? Math.round((100 * recalled) / recent.length) + "%" : "—",
-					"Days studied": new Set(recent.map((r) => new Date(r.at).toDateString())).size,
-				}).map(([label, value]) => (
-					<div key={label} {...sx.props(s.panel)}>
-						{label}
-						<strong {...sx.props(s.title)}>{value}</strong>
-					</div>
-				))}
-			</div>
-			{select}
-			{deck && (
-				<div {...sx.props(s.panel)}>
-					<strong>Upcoming reviews</strong>
-					<ForecastChart deckId={deck.id} />
-				</div>
-			)}
-		</Page>
-	);
-}
 export function Settings() {
 	const version = useQuery({ queryKey: ["appVersion"], queryFn: () => collection.appVersion({}) });
 	const client = useQueryClient();
@@ -436,6 +512,7 @@ export function Settings() {
 		<Page title="Settings" actions={version.data && <span {...sx.props(s.muted)}>Anche {version.data}</span>}>
 			<div {...sx.props(s.panel)}>
 				<h2>Scheduling</h2>
+				<p {...sx.props(s.muted)}>Set the share of cards you want to remember when they come up for review.</p>
 				<label>
 					Desired retention · all decks
 					<select
@@ -469,6 +546,8 @@ export function Settings() {
 				⌘↵ · Save a card or check an answer
 				<br />
 				Space · Reveal answer outside a text field
+				<br />
+				⌘⇧R · Start or stop dictation
 				<br />
 				1–4 · Again, Hard, Good, Easy
 			</div>

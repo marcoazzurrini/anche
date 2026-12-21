@@ -50,7 +50,7 @@ function restoreRow(database: Database, { tableName, rowId, before, after }: Row
  * done; a change set that touched no rows is not saved.
  */
 export function startJournal(database: Database): Journal & {
-	save: (details: { origin: Origin; summary: string; now: Date }) => void;
+	save: (details: { duration?: number; origin: Origin; summary: string; now: Date }) => void;
 } {
 	const changes: RowChange[] = [];
 
@@ -61,11 +61,11 @@ export function startJournal(database: Database): Journal & {
 			const after = readRow(database, tableName, rowId);
 			changes.push({ tableName, rowId, before, after });
 		},
-		save({ origin, summary, now }) {
+		save({ duration, origin, summary, now }) {
 			if (changes.length === 0) return;
 			const changeSet = database
 				.insert(schema.changeSets)
-				.values({ origin, summary, createdAt: now })
+				.values({ duration, origin, summary, createdAt: now })
 				.returning({ id: schema.changeSets.id })
 				.get();
 			for (let i = 0; i < changes.length; i += 100)

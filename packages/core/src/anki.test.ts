@@ -34,7 +34,7 @@ for (const modern of [false, true])
 			}
 		},
 	);
-test("unsupported suspended cards and invalid archives are rejected", () => {
-	expect(() => readAnki(archive(true, -1))).toThrow();
+test("suspended cards are preserved and invalid archives are rejected", () => {
+	expect(readAnki(archive(true, -1))[0]?.sources[0]?.card.queue).toBe(-1);
 	expect(() => readAnki(new Uint8Array(20))).toThrow();
 });

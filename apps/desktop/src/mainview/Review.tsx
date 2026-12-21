@@ -1,3 +1,4 @@
+import { Face } from "./Face.tsx";
 import type { Rating } from "@anche/core";
 import { Button } from "@anche/ui";
 import * as sx from "@stylexjs/stylex";
@@ -20,7 +21,9 @@ function interval(ms: number) {
 }
 export function Review() {
 	const { deckId } = useParams({ from: "/review/$deckId" });
-	const deck = useDecks().data?.find((d) => d.id === deckId);
+	const [session, start] = useState(() => ({ at: Date.now(), answers: [] as Rating[] }));
+	const decks = useDecks().data;
+	const deck = decks?.find((d) => d.id === deckId);
 	const navigate = useNavigate();
 	const next = useQuery({
 		queryKey: ["collection", "review", deckId],
@@ -36,6 +39,14 @@ export function Review() {
 			actions={
 				<div {...sx.props(s.row)}>
 					{deck?.name}
+					{deck && (
+						<>
+							<span {...sx.props(s.badge)}>{session.answers.length} reviewed</span>
+							<span {...sx.props(s.muted)}>
+								{deck.due.new} new · {deck.due.learning} learning · {deck.due.review} due
+							</span>
+						</>
+					)}
 					<Button onClick={exit}>End session</Button>
 				</div>
 			}
@@ -44,20 +55,48 @@ export function Review() {
 				"Could not load this card."
 			) : next.data === null ? (
 				<div {...sx.props(s.panel)}>
-					<h2>Session complete</h2>Nothing due right now. Learning cards may return later today.
+					<h2>Session complete</h2>
+					<strong>
+						{session.answers.length} reviews in {interval(Math.max(0, next.dataUpdatedAt - session.at))}
+					</strong>
+					<div {...sx.props(s.grid)}>
+						{grades.map((g) => (
+							<div key={g} {...sx.props(s.panel)}>
+								{g.toUpperCase()}
+								<strong>{session.answers.filter((x) => x === g).length}</strong>
+							</div>
+						))}
+					</div>
+					<span>Nothing due right now. Learning cards may return later today.</span>
 					<Button variant="primary" onClick={exit}>
 						Back to decks
 					</Button>
 				</div>
 			) : next.data ? (
-				<Question key={next.data.id} card={next.data} at={next.dataUpdatedAt} />
+				<Question
+					source={decks?.find((d) => d.id === next.data?.deckId)?.name ?? ""}
+					onRate={(rating) => start((prev) => ({ ...prev, answers: [...prev.answers, rating] }))}
+					key={next.data.id}
+					card={next.data}
+					at={next.dataUpdatedAt}
+				/>
 			) : (
 				"Loading…"
 			)}
 		</Page>
 	);
 }
-function Question({ card, at }: { card: StudyCardMessage; at: number }) {
+function Question({
+	card,
+	at,
+	source,
+	onRate,
+}: {
+	source: string;
+	onRate: (r: Rating) => void;
+	card: StudyCardMessage;
+	at: number;
+}) {
 	const execute = useExecute();
 	const [draft, setDraft] = useState("");
 	const [shown, show] = useState(false);
@@ -73,7 +112,18 @@ function Question({ card, at }: { card: StudyCardMessage; at: number }) {
 	}
 	const [checking, check] = useState(false);
 	function rate(rating: Rating) {
-		if (shown && !execute.isPending) execute.mutate({ kind: "reviewCard", cardId: card.id, rating });
+		if (shown && !execute.isPending)
+			void execute
+				.mutateAsync({
+					kind: "reviewCard",
+					cardId: card.id,
+					duration: Math.min(3600000, Math.max(0, Date.now() - at)),
+					rating,
+				})
+				.then((r) => {
+					if (r.kind === "applied") onRate(rating);
+				})
+				.catch(() => undefined);
 	}
 	async function reveal() {
 		if (checking || voice.busy || shown || !grader.data) return;
@@ -134,12 +184,19 @@ function Question({ card, at }: { card: StudyCardMessage; at: number }) {
 	return (
 		<>
 			<article {...sx.props(s.panel)}>
-				<div {...sx.props(s.muted)}>Question</div>
-				<h2 {...sx.props(s.question)}>{card.question}</h2>
+				<div {...sx.props(s.spread)}>
+					<span {...sx.props(s.badge)}>{source}</span>
+					<span {...sx.props(s.muted)}>Question</span>
+				</div>
+				<h2 {...sx.props(s.question)}>
+					<Face text={card.question} />
+				</h2>
 				{shown ? (
 					<>
 						<div {...sx.props(s.muted)}>Answer</div>
-						<div {...sx.props(s.copy)}>{card.answer}</div>
+						<div {...sx.props(s.copy)}>
+							<Face text={card.answer} />
+						</div>
 						{draft && <div {...sx.props(s.copy)}>Your answer · {draft}</div>}
 						{feedback && (
 							<div role="status" {...sx.props(s.panel)}>
@@ -249,10 +306,14 @@ export function Practice() {
 			) : card ? (
 				<article {...sx.props(s.panel)}>
 					{index + 1} of {cards.length}
-					<h2 {...sx.props(s.question)}>{card.question}</h2>
+					<h2 {...sx.props(s.question)}>
+						<Face text={card.question} />
+					</h2>
 					{revealed ? (
 						<>
-							<div {...sx.props(s.copy)}>{card.answer}</div>
+							<div {...sx.props(s.copy)}>
+								<Face text={card.answer} />
+							</div>
 							<Button
 								onClick={() => {
 									advance(index + 1);

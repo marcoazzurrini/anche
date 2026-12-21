@@ -45,8 +45,8 @@ export function Archive() {
 				</Button>
 			</div>
 			<div {...sx.props(s.muted)}>
-				Basic and cloze notes, up to 128 MB. Creates separate decks. Keeps source intervals and logs, estimates FSRS
-				memory from ratings. Custom templates and media aren’t reproduced.
+				Choose a package up to 128 MB. Nested decks, tags and schedules are preserved. Existing cards are skipped.
+				Custom templates are converted to study text without scripts or styling. Check the sample before importing.
 			</div>
 			{preview &&
 				("error" in preview ? (
@@ -57,6 +57,9 @@ export function Archive() {
 							{countOf(preview.cards, "card")} · {countOf(preview.reviews, "history entry", "history entries")} ·{" "}
 							{preview.decks.join(", ")}
 						</strong>
+						<div {...sx.props(s.muted)}>
+							{preview.duplicates} existing notes skipped · {preview.suspended} suspended · {preview.media} media files
+						</div>
 						{preview.sample
 							.map((face, index) => ({ ...face, id: index }))
 							.map((face) => (
