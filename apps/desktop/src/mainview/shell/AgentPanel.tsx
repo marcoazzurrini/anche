@@ -113,7 +113,11 @@ export function AgentPanel({ onClose }: { onClose: () => void }) {
 		}
 	}
 	return (
-		<aside aria-label="Agent" {...stylex.props(styles.panel)}>
+		<aside
+			data-agent-work={draft || busy || history.length || cards.length ? "active" : undefined}
+			aria-label="Agent"
+			{...stylex.props(styles.panel)}
+		>
 			<header {...withClass(stylex.props(styles.header), DRAG_REGION)}>
 				<h2 {...stylex.props(text.labelStrong, styles.title)}>New chat</h2>
 				<span {...stylex.props(styles.spacer)} />

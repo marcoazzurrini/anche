@@ -91,14 +91,55 @@ def refresh_registration():
     subprocess.run(["/usr/bin/mdimport", APP], check=False)
 
 
-def update():
+def request_restart():
+    # The running app checkpoints a stable screen and removes the request before
+    # quitting. Never force it out of an edit, recording or outstanding request.
+    directory = Path.home() / "Library/Application Support/dev.anche.desktop/stable"
+    request = directory / "restart-request"
+    with tempfile.NamedTemporaryFile(dir=directory, delete=False) as stream:
+        stream.write(os.urandom(16).hex().encode())
+    os.replace(stream.name, request)
+    try:
+        deadline = time.monotonic() + 6
+        while request.exists() and time.monotonic() < deadline:
+            time.sleep(0.1)
+        if request.exists():
+            return False
+        deadline = time.monotonic() + 15
+        while running() and time.monotonic() < deadline:
+            time.sleep(0.1)
+        return not running()
+    finally:
+        request.unlink(missing_ok=True)
+
+
+def apply_pending():
+    pending = ROOT / "pending"
+    sha = revision(pending)
+    if not sha:
+        return
+    reopen = running()
+    if reopen and not request_restart():
+        print("Anche is busy. Will retry the staged update.")
+        return
+    try:
+        publish(pending, sha)
+    finally:
+        if reopen and not running():
+            subprocess.run(["/usr/bin/open", "-g", str(APP)], check=True)
+
+
+def update(latest=False):
     current = revision(APP)
     pending = ROOT / "pending"
     ready = revision(pending)
-    if ready:
-        publish(pending, ready)
+    if ready and not latest:
+        apply_pending()
         return
     remote = output(*GIT, "ls-remote", "--exit-code", REPO, "refs/heads/main").split()[0]
+    if remote == ready:
+        apply_pending()
+        return
     if remote == current:
         print("Current", current)
         return
@@ -113,7 +154,17 @@ def update():
         for command in (["bun", "install", "--frozen-lockfile"],
                         ["bun", "run", "--filter", "@anche/desktop", "build"]):
             subprocess.run(command, cwd=source, env=env, check=True, timeout=900)
-        publish(source / "apps/desktop/build/stable-macos-arm64/Anche.app", sha)
+        # Supersede an older staged build only after its replacement was built.
+        prior = Path(folder) / "superseded"
+        if ready:
+            pending.rename(prior)
+        try:
+            publish(source / "apps/desktop/build/stable-macos-arm64/Anche.app", sha)
+        except Exception:
+            if prior.exists() and not pending.exists():
+                prior.rename(pending)
+            raise
+        apply_pending()
 
 
 def register():
@@ -162,10 +213,7 @@ def main(action):
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
             checked = ROOT / "checked"
             if action == "tick":
-                if (ROOT / "pending").exists():
-                    if running():
-                        return
-                elif checked.exists() and 0 <= time.time() - checked.stat().st_mtime < 900:
+                if not (ROOT / "pending").exists() and checked.exists() and 0 <= time.time() - checked.stat().st_mtime < 900:
                     return
             checked.touch()
             log = ROOT / "update.log"
@@ -175,7 +223,7 @@ def main(action):
                 os.dup2(stream.fileno(), 1)
                 os.dup2(stream.fileno(), 2)
                 print(time.ctime(), "Checking protected main", flush=True)
-                update()
+                update(latest=action == "update")
     else:
         raise ValueError("Expected install, update, rollback or disable")
 

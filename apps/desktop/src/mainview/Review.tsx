@@ -1,3 +1,4 @@
+import { restore, takeResume, trackReview } from "./resume.ts";
 import { Face } from "./Face.tsx";
 import { SessionBar, StateDot } from "./SessionBar.tsx";
 import type { Rating, DeckSummary } from "@anche/core";
@@ -41,6 +42,7 @@ const review = sx.create({
 		paddingBottom: 28,
 	},
 	question: { fontSize: "clamp(26px,3.2vw,40px)", fontWeight: 600, marginBlock: 0, lineHeight: 1.2 },
+	reference: { fontSize: "clamp(22px, 1.25vw, 30px)", lineHeight: 1.55, letterSpacing: "-0.01em", color: t.text1 },
 	label: { fontSize: 12, textTransform: "uppercase", fontWeight: 600, letterSpacing: "0.08em", color: t.text2 },
 	history: { display: "flex", alignItems: "center", gap: 6, fontSize: 13, fontWeight: 500, color: t.text2 },
 	input: { position: "relative", marginTop: 12 },
@@ -94,7 +96,11 @@ function interval(ms: number) {
 }
 export function Review() {
 	const { deckId } = useParams({ from: "/review/$deckId" });
-	const [session, start] = useState(() => ({ at: Date.now(), answers: [] as Rating[] }));
+	const [session, start] = useState(() => {
+		const saved = takeResume(deckId);
+		return { at: saved?.at ?? Date.now(), answers: saved?.answers ?? ([] as Rating[]), saved };
+	});
+	useEffect(() => restore(null), []);
 	const decks = useDecks().data;
 	const deck = decks?.find((d) => d.id === deckId);
 	const navigate = useNavigate();
@@ -108,7 +114,7 @@ export function Review() {
 	const exit = () => void navigate({ to: "/" });
 	useEffect(() => {
 		function undoReview() {
-			start((prev) => ({ ...prev, answers: prev.answers.slice(0, -1) }));
+			start((prev) => ({ ...prev, saved: null, answers: prev.answers.slice(0, -1) }));
 		}
 		window.addEventListener("anche:review-undone", undoReview);
 		return () => window.removeEventListener("anche:review-undone", undoReview);
@@ -143,10 +149,11 @@ export function Review() {
 					<Question
 						deck={deck}
 						start={session.at}
-						done={session.answers.length}
+						answers={session.answers}
+						saved={session.saved?.cardId === next.data.id ? session.saved : null}
 						exit={exit}
 						source={decks?.find((d) => d.id === next.data?.deckId)?.name ?? ""}
-						onRate={(rating) => start((prev) => ({ ...prev, answers: [...prev.answers, rating] }))}
+						onRate={(rating) => start((prev) => ({ ...prev, saved: null, answers: [...prev.answers, rating] }))}
 						key={next.data.id}
 						card={next.data}
 						at={next.dataUpdatedAt}
@@ -161,7 +168,8 @@ export function Review() {
 function Question({
 	deck,
 	start,
-	done,
+	answers,
+	saved,
 	exit,
 	card,
 	at,
@@ -170,7 +178,8 @@ function Question({
 }: {
 	deck: DeckSummary;
 	start: number;
-	done: number;
+	answers: Rating[];
+	saved: import("../shared/rpc.ts").ReviewSnapshot | null;
 	exit: () => void;
 
 	source: string;
@@ -180,9 +189,9 @@ function Question({
 }) {
 	const execute = useExecute();
 	const [presented] = useState(at);
-	const [draft, setDraft] = useState("");
-	const [shown, show] = useState(false);
-	const [feedback, setFeedback] = useState<Feedback | null>(null);
+	const [draft, setDraft] = useState(saved?.draft ?? "");
+	const [shown, show] = useState(saved?.shown ?? false);
+	const [feedback, setFeedback] = useState<Feedback | null>(saved?.feedback ?? null);
 	const grader = useQuery({ queryKey: ["grader"], queryFn: () => collection.grader({}) });
 	const voice = useVoice((text) => setDraft((previous) => [previous.trim(), text].filter(Boolean).join(" ")));
 	const skipped = useRef(false);
@@ -193,6 +202,15 @@ function Question({
 		show(true);
 	}
 	const [checking, check] = useState(false);
+	useEffect(
+		() =>
+			trackReview(
+				checking || voice.busy || execute.isPending
+					? null
+					: { deckId: deck.id, cardId: card.id, draft, shown, feedback, at: start, answers },
+			),
+		[checking, voice.busy, execute.isPending, deck.id, card.id, draft, shown, feedback, start, answers],
+	);
 	function rate(rating: Rating) {
 		if (shown && !execute.isPending)
 			void execute
@@ -278,7 +296,7 @@ function Question({
 			<SessionBar
 				deck={deck}
 				start={start}
-				done={done}
+				done={answers.length}
 				exit={exit}
 				card={card}
 				locked={checking || voice.busy || execute.isPending}
@@ -304,8 +322,8 @@ function Question({
 				</div>
 				{shown ? (
 					<>
-						<div {...sx.props(s.muted)}>Answer</div>
-						<div {...sx.props(s.copy)}>
+						<div {...sx.props(review.label)}>Answer</div>
+						<div aria-label="Reference answer" {...sx.props(s.copy, review.reference)}>
 							<Face text={card.answer} />
 						</div>
 						{draft && <div {...sx.props(s.copy)}>Your answer · {draft}</div>}
@@ -436,7 +454,7 @@ export function Practice() {
 					</h2>
 					{revealed ? (
 						<>
-							<div {...sx.props(s.copy)}>
+							<div {...sx.props(s.copy, review.reference)}>
 								<Face text={card.answer} />
 							</div>
 							<Button

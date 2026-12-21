@@ -47,6 +47,24 @@ class InstallTests(unittest.TestCase):
         self.assertEqual(metadata["CFBundleShortVersionString"], "0.1.10")
         self.assertEqual(metadata["CFBundleDisplayName"], "Anche")
 
+    def test_busy_window_keeps_pending_bundle(self):
+        with patch.object(updater, "running", return_value=True), patch.object(
+                updater, "request_restart", return_value=False):
+            updater.publish(self.candidate, "b" * 40)
+            updater.apply_pending()
+        self.assertEqual(updater.revision(self.app), "a" * 40)
+        self.assertEqual(updater.revision(updater.ROOT / "pending"), "b" * 40)
+
+    def test_restart_reopens_only_after_swap(self):
+        with patch.object(updater, "running", return_value=True):
+            updater.publish(self.candidate, "b" * 40)
+        with patch.object(updater, "running", side_effect=[True, False, False]), patch.object(
+                updater, "request_restart", return_value=True), patch.object(updater.subprocess, "run") as run:
+            updater.apply_pending()
+            run.assert_called_once_with(["/usr/bin/open", "-g", str(self.app)], check=True)
+        self.assertEqual(updater.revision(self.app), "b" * 40)
+        self.assertEqual(updater.revision(self.previous), "a" * 40)
+
     def test_incomplete_build_keeps_installed_app(self):
         (self.candidate / "Contents/MacOS/launcher").unlink()
         with self.assertRaises(ValueError):
