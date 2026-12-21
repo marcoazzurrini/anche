@@ -49,7 +49,7 @@ Press ? or Space outside text fields to reveal a card and 1 through 4 to rate it
 
 Claude uses the signed-in local Claude Code executable. Sending a message in Review or Study ahead includes the current deck and question. After reveal it also includes the reference answer, any displayed response and grading feedback. Claude can query decks, search card text and tags, inspect 30-day statistics and forecast seven days of reviews. Tool results go to Claude. Only the person studying can approve proposed cards. The tutor has no shell or file tools.
 
-The chat selector reopens earlier conversations. New chat starts an independent session. Anche stores completed messages in study-chat.sqlite in the app data directory. Claude Code also keeps its own session files and automatically summarizes long sessions. If a session file expires, Anche supplies up to 24,000 recent characters from the saved messages. Drafts and pending card proposals are temporary. Local review works without an AI provider.
+The tutor uses one continuous conversation across cards, decks and app restarts. On upgrade it continues the most recently active conversation. Anche stores completed messages in study-chat.sqlite in the app data directory. Claude Code also keeps its own session files and automatically summarizes long sessions. If a session file expires, Anche supplies up to 24,000 recent characters from the saved messages. Drafts and pending card proposals are temporary. Local review works without an AI provider.
 
 ### Spoken answers and grading
 
