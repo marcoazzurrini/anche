@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" color="#fff">
+  <defs>
+    <linearGradient id="blue" x2=".28" y2="1">
+      <stop stop-color="#64afff"/><stop offset=".48" stop-color="#316bff"/><stop offset="1" stop-color="#1438bc"/>
+    </linearGradient>
+    <linearGradient id="paper" x2=".25" y2="1">
+      <stop stop-color="currentColor"/><stop offset="1" stop-color="#e4edff"/>
+    </linearGradient>
+    <filter id="shadow" x="-35%" y="-35%" width="170%" height="180%">
+      <feDropShadow dx="0" dy="2" stdDeviation="2" flood-color="#00175a" flood-opacity=".32"/>
+    </filter>
+  </defs>
+  <path d="M37 10H63Q90 10 90 37V63Q90 90 63 90H37Q10 90 10 63V37Q10 10 37 10Z" fill="url(#blue)" stroke="#ffffff" stroke-opacity=".24" stroke-width=".6" filter="url(#shadow)"/>
+  <rect x="26" y="24" width="40" height="49" rx="7" transform="rotate(-17 46 49)" fill="#9cdfff" filter="url(#shadow)"/>
+  <g transform="rotate(10 54 51)" filter="url(#shadow)">
+    <rect x="34" y="27" width="41" height="50" rx="7" fill="url(#paper)"/>
+    <g transform="translate(4.5 0)"><path d="M39 64 49 40Q50 37.5 51 40L61 64M43 57H57" stroke="url(#blue)" stroke-width="6.4" stroke-linecap="round" stroke-linejoin="round" fill="none"/></g>
+  </g>
+</svg>
