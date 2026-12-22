@@ -192,12 +192,15 @@ function Question({
 	const [presented] = useState(at);
 	const [draft, setDraft] = useState(saved?.draft ?? "");
 	const [shown, show] = useState(saved?.shown ?? false);
+	const [againOnly, setAgainOnly] = useState(saved?.againOnly ?? false);
 	const [feedback, setFeedback] = useState<Feedback | null>(saved?.feedback ?? null);
+	const defaultRating = againOnly ? "again" : feedback?.rating;
 	useVisibleCard(card, source, shown, shown ? draft : "", feedback);
 	const grader = useQuery({ queryKey: ["grader"], queryFn: () => collection.grader({}) });
 	const voice = useVoice((text) => setDraft((previous) => [previous.trim(), text].filter(Boolean).join(" ")));
 	const skipped = useRef(false);
-	function revealLocally() {
+	function revealLocally(unknownAnswer: boolean) {
+		setAgainOnly(unknownAnswer && !checking);
 		skipped.current = true;
 		voice.cancel();
 		setFeedback(null);
@@ -209,12 +212,12 @@ function Question({
 			trackReview(
 				checking || voice.busy || execute.isPending
 					? null
-					: { deckId: deck.id, cardId: card.id, draft, shown, feedback, at: start, answers },
+					: { deckId: deck.id, cardId: card.id, draft, shown, againOnly, feedback, at: start, answers },
 			),
-		[checking, voice.busy, execute.isPending, deck.id, card.id, draft, shown, feedback, start, answers],
+		[checking, voice.busy, execute.isPending, deck.id, card.id, draft, shown, againOnly, feedback, start, answers],
 	);
 	function rate(rating: Rating) {
-		if (shown && !execute.isPending)
+		if (shown && !execute.isPending && (!againOnly || rating === "again"))
 			void execute
 				.mutateAsync({
 					kind: "reviewCard",
@@ -268,9 +271,9 @@ function Question({
 				void reveal();
 				return;
 			}
-			if (shown && e.key === "Enter" && feedback?.rating && !(e.target instanceof HTMLButtonElement)) {
+			if (shown && e.key === "Enter" && defaultRating && !(e.target instanceof HTMLButtonElement)) {
 				e.preventDefault();
-				rate(feedback.rating);
+				rate(defaultRating);
 				return;
 			}
 			if (
@@ -287,7 +290,7 @@ function Question({
 			if (shown && rating) rate(rating);
 			if (!shown && (e.key === " " || e.key === "?") && !(e.target instanceof HTMLButtonElement)) {
 				e.preventDefault();
-				revealLocally();
+				revealLocally(e.key === "?");
 			}
 		}
 		document.addEventListener("keydown", key);
@@ -395,10 +398,10 @@ function Question({
 					{grades.map((g, i) => (
 						<Button
 							size="lg"
-							variant={g === (feedback?.rating ?? "good") ? "primary" : "secondary"}
+							variant={g === (defaultRating ?? "good") ? "primary" : "secondary"}
 							key={g}
 							keyHint={String(i + 1)}
-							disabled={execute.isPending}
+							disabled={execute.isPending || (againOnly && g !== "again")}
 							onClick={() => rate(g)}
 						>
 							{g.charAt(0).toUpperCase() + g.slice(1) + " · " + interval(card.dueAfter[g] - at)}
@@ -408,7 +411,7 @@ function Question({
 			) : (
 				<div {...sx.props(review.actions)}>
 					<div {...sx.props(review.buttons)}>
-						<Button size="lg" variant="ghost" onClick={revealLocally} keyHint="?">
+						<Button size="lg" variant="ghost" onClick={() => revealLocally(true)} keyHint="?">
 							{checking ? "Skip grading" : "I don't know"}
 						</Button>
 						<div {...sx.props(review.primary)}>

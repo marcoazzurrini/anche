@@ -59,6 +59,7 @@ export type ReviewSnapshot = {
 	cardId: string;
 	draft: string;
 	shown: boolean;
+	againOnly?: boolean;
 	feedback: Feedback | null;
 	at: number;
 	answers: Rating[];

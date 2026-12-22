@@ -70,6 +70,13 @@ test("updating during review restores the draft and the revealed card without ra
 		expect(await reference.evaluate((el) => parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(22);
 		await app.page.getByText("1 of 1").waitFor();
 		await app.page.getByText("Your answer · Paris, France").waitFor();
+		for (const name of [/^Hard/, /^Good/, /^Easy/]) {
+			expect(await app.page.getByRole("button", { name }).isDisabled()).toBe(true);
+		}
+		await app.page.keyboard.press("4");
+		await app.page.keyboard.press("Enter");
+		await app.page.getByText("Session complete").waitFor();
+		await app.page.getByText(/^AGAIN\s*1$/).waitFor();
 	} finally {
 		await app.close();
 	}
