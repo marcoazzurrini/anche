@@ -70,8 +70,8 @@ test("Enter starts the selected deck", async () => {
 		await page.getByRole("button", { name: "Toggle agent panel" }).click();
 	});
 	await page.getByRole("button", { name: "I don't know" }).click();
-	await page.getByRole("button", { name: /^Easy/ }).click();
-	await page.getByText("2 of 7").waitFor();
+	await page.getByRole("button", { name: /^Again/ }).click();
+	await page.getByText("2 of 8").waitFor();
 	await page.getByRole("button", { name: "Undo last change" }).click();
 	await page.getByText("1 of 7").waitFor();
 	await page.keyboard.press("Escape");
